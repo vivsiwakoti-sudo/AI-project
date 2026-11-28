@@ -958,22 +958,62 @@ export function clearTournamentStats() {
 
 // --- Completed tournament history -------------------------------------------
 
+function sanitizeCombatant(raw) {
+  if (!raw || typeof raw.name !== "string") return null;
+  const exact = raw.tournamentStats && typeof raw.tournamentStats === "object" ? raw.tournamentStats : null;
+  return {
+    name: raw.name,
+    color: typeof raw.color === "string" ? raw.color : null,
+    health: Math.max(0, sanitizeNumber(raw.health)),
+    maxHealth: Math.max(0, sanitizeNumber(raw.maxHealth)),
+    damageDealt: Math.max(0, sanitizeNumber(raw.damageDealt)),
+    damageTaken: Math.max(0, sanitizeNumber(raw.damageTaken)),
+    kills: Math.max(0, sanitizeNumber(raw.kills)),
+    survivalTime: Math.max(0, sanitizeNumber(raw.survivalTime)),
+    tournamentStats: exact ? {
+      damageDealt: Math.max(0, sanitizeNumber(exact.damageDealt)),
+      damageTaken: Math.max(0, sanitizeNumber(exact.damageTaken)),
+      survivalTime: Math.max(0, sanitizeNumber(exact.survivalTime))
+    } : null
+  };
+}
+
+function isHistoryMatch(match) {
+  return !!match && typeof match.first === "string" && typeof match.second === "string";
+}
+
+function sanitizeHistoryMatch(raw, round, order) {
+  return {
+    id: typeof raw.id === "string" ? raw.id : `${raw.first}-${raw.second}`,
+    round,
+    order,
+    first: raw.first,
+    second: raw.second,
+    winner: typeof raw.winner === "string" ? raw.winner : null,
+    loser: typeof raw.loser === "string" ? raw.loser : null,
+    durationSeconds: Math.max(0, sanitizeNumber(raw.durationSeconds)),
+    resolvedBy: typeof raw.resolvedBy === "string" ? raw.resolvedBy : null,
+    combatants: Array.isArray(raw.combatants) ? raw.combatants.map(sanitizeCombatant).filter(Boolean) : []
+  };
+}
+
 function sanitizeTournamentEntry(entry) {
   if (!entry || typeof entry !== "object") return null;
   const champion = typeof entry.champion === "string" ? entry.champion : null;
   if (!champion) return null;
+  // Entries saved before match order was stored fall back to their list position,
+  // which was already bracket order within each round.
+  const positions = {};
   const matches = Array.isArray(entry.matches)
-    ? entry.matches
-      .filter(match => match && typeof match.first === "string" && typeof match.second === "string")
-      .map(match => ({
-        id: typeof match.id === "string" ? match.id : `${match.first}-${match.second}`,
-        round: typeof match.round === "string" ? match.round : "unknown",
-        first: match.first,
-        second: match.second,
-        winner: typeof match.winner === "string" ? match.winner : null,
-        loser: typeof match.loser === "string" ? match.loser : null,
-        durationSeconds: Math.max(0, sanitizeNumber(match.durationSeconds))
-      }))
+    ? entry.matches.filter(isHistoryMatch).map(match => {
+      const round = typeof match.round === "string" ? match.round : "unknown";
+      const position = positions[round] ?? 0;
+      positions[round] = position + 1;
+      return sanitizeHistoryMatch(match, round, Number.isInteger(match.order) ? match.order : position);
+    })
+    : [];
+  const tiebreaks = Array.isArray(entry.tiebreaks)
+    ? entry.tiebreaks.filter(isHistoryMatch).map((match, index) => sanitizeHistoryMatch(match, "placement", index))
     : [];
   return {
     id: typeof entry.id === "string" ? entry.id : `tournament-${sanitizeNumber(entry.completedAt)}`,
@@ -984,9 +1024,12 @@ function sanitizeTournamentEntry(entry) {
     runnerUp: typeof entry.runnerUp === "string" ? entry.runnerUp : null,
     runnerUpColor: typeof entry.runnerUpColor === "string" ? entry.runnerUpColor : null,
     finalDurationSeconds: Math.max(0, sanitizeNumber(entry.finalDurationSeconds)),
+    arenaSize: ARENA_SIZE_OPTIONS.includes(entry.arenaSize) ? entry.arenaSize : null,
     byes: Array.isArray(entry.byes) ? entry.byes.filter(name => typeof name === "string") : [],
+    participants: Array.isArray(entry.participants) ? entry.participants.filter(name => typeof name === "string") : [],
     path: Array.isArray(entry.path) ? entry.path.filter(step => step && typeof step.opponent === "string") : [],
     matches,
+    tiebreaks,
     standings: Array.isArray(entry.standings) ? entry.standings.filter(row =>
       row && typeof row.name === "string" && Number.isInteger(row.placement)
       && ["damageDealt", "survivalTime", "damageTaken"].every(key => Number.isFinite(row[key])))
@@ -1021,7 +1064,17 @@ function writeTournamentHistory(entries) {
   try {
     window.localStorage.setItem(TOURNAMENT_HISTORY_KEY, JSON.stringify(entries));
   } catch {
-    /* storage disabled or full */
+    // Storage is full: keep the bracket and results, drop the per-fighter stats.
+    const lean = entries.map(entry => ({
+      ...entry,
+      matches: entry.matches.map(match => ({ ...match, combatants: [] })),
+      tiebreaks: (entry.tiebreaks || []).map(match => ({ ...match, combatants: [] }))
+    }));
+    try {
+      window.localStorage.setItem(TOURNAMENT_HISTORY_KEY, JSON.stringify(lean));
+    } catch {
+      /* storage disabled or still full */
+    }
   }
 }
 
@@ -1248,6 +1301,7 @@ export function recordTournamentResult(tournament, { timestamp = Date.now() } = 
   // champion screen's data survives a reload even if the player never opens the
   // stats panel.
   const history = loadTournamentHistory();
+  const orderById = new Map(allMatches(tournament).map(match => [match.id, match.order ?? 0]));
   const entry = {
     id: tournament.id,
     createdAt: tournament.createdAt,
@@ -1257,18 +1311,35 @@ export function recordTournamentResult(tournament, { timestamp = Date.now() } = 
     runnerUp: tournament.runnerUp,
     runnerUpColor: FIGHTER_CLASSES[tournament.runnerUp]?.color ?? null,
     finalDurationSeconds: tournament.matchResults.find(item => item.round === "final")?.durationSeconds ?? 0,
+    arenaSize: ARENA_SIZE_OPTIONS.includes(tournament.arenaSize) ? tournament.arenaSize : null,
+    participants: (tournament.participants || []).slice(),
     byes: tournament.byes.map(bye => bye.name),
     path: championPath(tournament).map(step => ({ ...step })),
     standings: tournamentRankings(tournament).standings,
     matches: tournament.matchResults.map(item => ({
       id: item.id,
       round: item.round,
+      order: orderById.get(item.id) ?? 0,
       first: item.first,
       second: item.second,
       winner: item.winner,
       loser: item.loser,
-      durationSeconds: item.durationSeconds
-    }))
+      durationSeconds: item.durationSeconds,
+      resolvedBy: item.resolvedBy ?? null,
+      combatants: (item.combatants || []).map(sanitizeCombatant).filter(Boolean)
+    })),
+    tiebreaks: (tournament.placementTiebreaks || [])
+      .filter(item => item.status === "resolved")
+      .map(item => ({
+        id: item.id,
+        round: "placement",
+        first: item.first,
+        second: item.second,
+        winner: item.winner,
+        loser: item.loser,
+        durationSeconds: item.durationSeconds,
+        combatants: (item.combatants || []).map(sanitizeCombatant).filter(Boolean)
+      }))
   };
   const alreadyInHistory = history.some(item => item.id === entry.id);
   if (!alreadyInHistory) {
@@ -1276,6 +1347,67 @@ export function recordTournamentResult(tournament, { timestamp = Date.now() } = 
   }
 
   return next;
+}
+
+// Rebuilds a finished tournament from its history entry, in the shape the bracket
+// and match details read. Entries saved before participants were stored take them
+// from the preliminary matches and the byes.
+export function tournamentFromHistory(entry) {
+  const played = entry.matches
+    .filter(match => ROUND_ORDER.includes(match.round))
+    .sort((a, b) => ROUND_ORDER.indexOf(a.round) - ROUND_ORDER.indexOf(b.round) || a.order - b.order);
+  const participants = entry.participants.length
+    ? entry.participants.slice()
+    : [...played.filter(match => match.round === "preliminary").flatMap(match => [match.first, match.second]), ...entry.byes];
+  const rounds = Object.fromEntries(ROUND_ORDER.map(key => [key, {
+    key,
+    label: ROUND_LABELS[key],
+    matches: played.filter(match => match.round === key).map(match => ({
+      id: match.id,
+      round: match.round,
+      order: match.order,
+      first: match.first,
+      second: match.second,
+      bye: false,
+      winner: match.winner,
+      loser: match.loser,
+      durationSeconds: match.durationSeconds,
+      resolvedBy: match.resolvedBy,
+      status: "resolved",
+      error: null
+    }))
+  }]));
+  const matchResults = played.map(match => ({
+    id: match.id,
+    round: match.round,
+    roundLabel: ROUND_LABELS[match.round],
+    first: match.first,
+    second: match.second,
+    winner: match.winner,
+    loser: match.loser,
+    durationSeconds: match.durationSeconds,
+    resolvedBy: match.resolvedBy,
+    combatants: match.combatants
+  }));
+  return {
+    id: entry.id,
+    createdAt: entry.createdAt,
+    completedAt: entry.completedAt,
+    arenaSize: entry.arenaSize,
+    status: "complete",
+    champion: entry.champion,
+    runnerUp: entry.runnerUp,
+    byes: entry.byes.map((name, seed) => ({ name, seed })),
+    participants,
+    rounds,
+    eliminated: [...new Set(played.map(match => match.loser).filter(Boolean))],
+    currentRound: "final",
+    currentMatchId: null,
+    matchResults,
+    placementTiebreaks: entry.tiebreaks.map(match => ({ ...match, status: "resolved" })),
+    resolvedMatchIds: matchResults.map(match => match.id),
+    error: null
+  };
 }
 
 // The champion's matches, in bracket order. Empty until the tournament is over,

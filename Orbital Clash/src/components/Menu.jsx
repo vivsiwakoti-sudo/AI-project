@@ -7,6 +7,7 @@ import { clearPredictions, loadPredictions, tallyPredictions, PREDICTION_KINDS }
 import { bestExactPlacement, clearTournamentStats, hasResumableTournament, loadTournamentHistory, loadTournamentStats } from "../engine/tournament";
 import { TEAM_MODES, TEAM_MODE_IDS, planTeams } from "../engine/teamModes";
 import TeamModal from "./TeamModal";
+import TournamentHistoryPanel from "./TournamentHistoryPanel";
 import { favoriteLastReplay, listFavoriteReplays, loadLastReplayMeta, removeFavoriteReplay, MAX_FAVORITE_REPLAYS } from "../engine/replayStore";
 import ReplayPlayer from "./ReplayPlayer";
 import NeonBackdrop from "./NeonBackdrop";
@@ -128,6 +129,7 @@ export default function Menu({ onStart, onStartTournament, intro = false, shortc
   // Read once on mount: the menu is remounted after every tournament, so it is fresh.
   const [tournamentStats, setTournamentStats] = useState(loadTournamentStats);
   const [tournamentHistory, setTournamentHistory] = useState(loadTournamentHistory);
+  const [showTournamentHistory, setShowTournamentHistory] = useState(false);
   // The reigning champion is the winner of the last completed tournament.
   const champion = tournamentStats.lastChampion;
 
@@ -179,6 +181,13 @@ export default function Menu({ onStart, onStartTournament, intro = false, shortc
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [showHistory]);
+
+  useEffect(() => {
+    if (!showTournamentHistory) return;
+    const onKey = (event) => { if (event.key === "Escape") setShowTournamentHistory(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showTournamentHistory]);
 
   useEffect(() => {
     if (!showPredictions) return;
@@ -235,6 +244,12 @@ export default function Menu({ onStart, onStartTournament, intro = false, shortc
     setBattleCount(loadBattleCount());
     setConfirmClearHistory(false);
     setShowHistory(true);
+  };
+
+  const handleOpenTournamentHistory = () => {
+    audioManager.playUiClick();
+    setTournamentHistory(loadTournamentHistory());
+    setShowTournamentHistory(true);
   };
 
   const handleClearHistory = () => {
@@ -354,7 +369,7 @@ export default function Menu({ onStart, onStartTournament, intro = false, shortc
   // R, D and Enter only act while the roster itself is in front. App switches them
   // off behind the title, settings and modals; the overlays below switch them off
   // while open. Enter is consumed so a focused button does not also fire its click.
-  const overlayOpen = showHistory || showPredictions || showReplay || showFavorites || showTutorial || showCustomTeams || Boolean(info);
+  const overlayOpen = showHistory || showTournamentHistory || showPredictions || showReplay || showFavorites || showTutorial || showCustomTeams || Boolean(info);
   const shortcutsActive = shortcutsEnabled && !overlayOpen;
   useEffect(() => {
     if (!shortcutsActive) return;
@@ -440,6 +455,13 @@ export default function Menu({ onStart, onStartTournament, intro = false, shortc
             title="View the log of past battles"
           >
             BATTLE HISTORY{battleCount > 0 ? ` (${battleCount})` : ""}
+          </button>
+          <button
+            className="tournament-history-button"
+            onClick={handleOpenTournamentHistory}
+            title="Review past tournaments: brackets, results and standings"
+          >
+            TOURNAMENT HISTORY{tournamentHistory.length > 0 ? ` (${tournamentHistory.length})` : ""}
           </button>
           <button
             className="prediction-button"
@@ -553,6 +575,10 @@ export default function Menu({ onStart, onStartTournament, intro = false, shortc
           onConfirm={(plan) => { setShowCustomTeams(false); launchBattle(plan); }}
           onCancel={() => setShowCustomTeams(false)}
         />
+      )}
+
+      {showTournamentHistory && (
+        <TournamentHistoryPanel entries={tournamentHistory} onClose={() => setShowTournamentHistory(false)} />
       )}
 
       {showHistory && (

@@ -55,7 +55,10 @@ const {
   saveActiveTournament,
   validateTournament,
   withArenaSize,
-  tournamentProgress
+  tournamentProgress,
+  tournamentFormat,
+  tournamentFromHistory,
+  ROUND_ORDER
 } = await import('./tournament.js');
 
 // Deterministic RNG so the bracket shape assertions are repeatable.
@@ -224,6 +227,70 @@ test('resetting tournament stats also drops the history that best finishes are r
   clearTournamentStats();
   assert.deepEqual(loadTournamentHistory(), []);
   assert.equal(bestExactPlacement('Fireball', loadTournamentHistory(), null), null);
+});
+
+test('a finished tournament rebuilds from its history entry with the same bracket and fighter stats', () => {
+  store.clear();
+  const original = completeBracket(555);
+  recordTournamentResult(original);
+  const [entry] = loadTournamentHistory();
+  const rebuilt = tournamentFromHistory(entry);
+
+  assert.equal(rebuilt.champion, original.champion);
+  assert.equal(rebuilt.runnerUp, original.runnerUp);
+  assert.deepEqual(rebuilt.participants, original.participants);
+  assert.equal(tournamentFormat(rebuilt).size, TOURNAMENT_SIZE);
+  for (const key of ROUND_ORDER) {
+    const shape = round => round.matches.map(match => [match.id, match.order, match.first, match.second, match.winner]);
+    assert.deepEqual(shape(rebuilt.rounds[key]), shape(original.rounds[key]), `${key} bracket`);
+  }
+
+  const match = original.rounds.final.matches[0];
+  const details = matchDetails(rebuilt, match.id);
+  assert.equal(details.hasStats, true);
+  assert.deepEqual(
+    details.combatants.map(item => [item.name, item.isWinner, item.stats.tournamentStats]),
+    matchDetails(original, match.id).combatants.map(item => [item.name, item.isWinner, item.stats.tournamentStats])
+  );
+});
+
+test('an entry saved before participants and match order were stored still rebuilds', () => {
+  store.set(TOURNAMENT_HISTORY_KEY, JSON.stringify([{
+    id: 'tournament-old', completedAt: 1, champion: 'Ghost', runnerUp: 'Fireball', byes: ['Gunner'],
+    matches: [
+      { id: 'prelim-1', round: 'preliminary', first: 'Yeti', second: 'Mimic', winner: 'Yeti', loser: 'Mimic', durationSeconds: 5 },
+      { id: 'prelim-2', round: 'preliminary', first: 'Ghost', second: 'Fireball', winner: 'Ghost', loser: 'Fireball', durationSeconds: 7 },
+      { id: 'round16-1', round: 'round16', first: 'Yeti', second: 'Ghost', winner: 'Ghost', loser: 'Yeti', durationSeconds: 9 }
+    ]
+  }]));
+  const [entry] = loadTournamentHistory();
+  const rebuilt = tournamentFromHistory(entry);
+
+  assert.deepEqual(rebuilt.participants, ['Yeti', 'Mimic', 'Ghost', 'Fireball', 'Gunner']);
+  assert.deepEqual(rebuilt.rounds.preliminary.matches.map(match => [match.id, match.order]), [['prelim-1', 0], ['prelim-2', 1]]);
+  assert.deepEqual(rebuilt.eliminated, ['Mimic', 'Fireball', 'Yeti']);
+  assert.equal(rebuilt.rounds.round16.matches[0].winner, 'Ghost');
+  assert.equal(matchDetails(rebuilt, 'round16-1').hasStats, false);
+});
+
+test('when storage is full the history keeps every match result but drops the per-fighter stats', () => {
+  store.clear();
+  const tournament = completeBracket(556);
+  const realSetItem = window.localStorage.setItem;
+  window.localStorage.setItem = (key, value) => {
+    if (value.includes('"tournamentStats"')) throw new Error('QuotaExceededError');
+    realSetItem(key, value);
+  };
+  try {
+    recordTournamentResult(tournament);
+  } finally {
+    window.localStorage.setItem = realSetItem;
+  }
+  const [entry] = loadTournamentHistory();
+
+  assert.equal(entry.champion, tournament.champion);
+  assert.equal(entry.matches.length, tournament.matchResults.length);
+  assert.ok(entry.matches.every(match => match.combatants.length === 0));
 });
 
 test('all 32 classes enter the Round of 32 with no byes', () => {

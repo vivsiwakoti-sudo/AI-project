@@ -982,6 +982,7 @@
 /* Opens the saved battle log. */
 .roster-filters .battle-history-button { --btn-accent: var(--teal); }
 .roster-filters .prediction-button { --btn-accent: var(--warning); }
+.roster-filters .tournament-history-button { --btn-accent: var(--gold); }
 .roster-filters .tutorial-menu-button { --btn-accent: color-mix(in srgb, var(--lavender) 60%, white); }
 .roster-filters .replay-menu-button { --btn-accent: var(--sky); }
 .roster-filters .replay-menu-button:disabled {
@@ -1601,6 +1602,66 @@
   font: 0.95rem/1.6 var(--font-data);
   text-align: center;
 }
+
+/* --- Tournament history (read-only past brackets) ---------------------- */
+.tournament-history-panel {
+  width: min(1080px, 100%);
+  border-top-color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 40%, var(--border));
+}
+
+.tournament-history-panel .tournament-history-list .tournament-history-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.tournament-history-row:hover,
+.tournament-history-row:focus-visible {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 8%, var(--surface));
+}
+
+.tournament-history-row-champion { font: 700 0.95rem var(--font-ui); letter-spacing: 0.06em; }
+.tournament-history-row-detail { font: 0.72rem var(--font-data); color: var(--text-secondary); }
+
+.tournament-history-back { margin-top: 14px; }
+
+.tournament-history-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 16px 0 4px;
+}
+
+.tournament-history-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.tournament-history-facts span { color: var(--text-muted); font: 700 0.58rem var(--font-data); letter-spacing: 0.08em; }
+.tournament-history-facts b { color: var(--text-h); font: 700 0.9rem var(--font-mono); overflow-wrap: anywhere; }
+
+.tournament-history-detail > section { margin-top: 18px; }
+.tournament-history-detail .champion-matches-list { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
 
 /* --- Tutorial (how to play, mechanics only) ---------------------------- */
 .tutorial-panel { width: min(600px, 100%); }
