@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Body pattern preview</title>
+<style>
+  body { margin: 0; background: #05070f; font: 12px system-ui; color: #cfd8e8; }
+  #grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; padding: 10px; }
+  figure { margin: 0; text-align: center; }
+  figcaption { margin-top: 2px; font-size: 11px; }
+  canvas { display: block; margin: 0 auto; background: #0a0d18; border: 1px solid #1b2438; }
+</style>
+</head>
+<body>
+<div id="grid"></div>
+<script type="module">
+  import { drawBodyPattern } from '/src/engine/systems/BodyPatterns.js';
+  import { traceShape } from '/src/engine/systems/Shapes.js';
+  import { FIGHTER_CLASSES } from '/src/engine/fighterDefinitions.js';
+
+  // Same colour maths as FighterBase.outlineColorFor: patterns are painted in the
+  // outline colour, so they must be judged in it.
+  const outlineColorFor = color => {
+    const [r, g, b] = [0, 2, 4].map(i => parseInt(color.replace('#', '').slice(i, i + 2), 16));
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const toward = lum > 170 ? 0 : 255;
+    const channel = v => Math.round(v + (toward - v) * 0.55);
+    return `rgb(${channel(r)}, ${channel(g)}, ${channel(b)})`;
+  };
+
+  const params = new URLSearchParams(location.search);
+  const FLAT = params.get('flat') === '1';
+  // 'mid' darkens the gradient's middle stop, to preview the proposed body fill.
+  const MID = params.get('mid') === '1';
+  const SIZE = Number(params.get('size')) || 150;
+  const ONLY = params.get('only');
+  const PAD = 6;
+  const grid = document.getElementById('grid');
+
+  const fighters = Object.values(FIGHTER_CLASSES).filter(f => !ONLY || ONLY.split(',').includes(f.name));
+  for (const fighter of fighters) {
+    const fig = document.createElement('figure');
+    const canvas = document.createElement('canvas');
+    canvas.width = SIZE;
+    canvas.height = SIZE;
+    fig.appendChild(canvas);
+    const cap = document.createElement('figcaption');
+    cap.textContent = fighter.name;
+    fig.appendChild(cap);
+    grid.appendChild(fig);
+
+    const ctx = canvas.getContext('2d');
+    const radius = (SIZE - PAD * 2) / 2;
+    const innerColor = outlineColorFor(fighter.color);
+    const shapeOpts = { angle: 0, spinAngle: 0, hitCircle: true };
+    ctx.translate(SIZE / 2, SIZE / 2);
+    // Same pipeline as FighterBase: fill the silhouette, clip to it, paint, rim it.
+    traceShape(ctx, radius, fighter.shape, shapeOpts);
+    if (FLAT) {
+      // Solid body colour: the worst case for contrast against the pattern.
+      ctx.fillStyle = innerColor;
+    } else {
+      const grad = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius);
+      grad.addColorStop(0, 'white');
+      grad.addColorStop(0.3, innerColor);
+      grad.addColorStop(MID ? 0.32 : 1, MID ? 'rgba(0,0,0,0.85)' : 'black');
+      if (MID) grad.addColorStop(1, 'black');
+      ctx.fillStyle = grad;
+    }
+    ctx.fill();
+    ctx.save();
+    traceShape(ctx, radius, fighter.shape, shapeOpts);
+    ctx.clip();
+    drawBodyPattern(ctx, fighter.name, radius, innerColor);
+    ctx.restore();
+    ctx.strokeStyle = innerColor;
+    ctx.lineWidth = 2.75;
+    traceShape(ctx, radius, fighter.shape, shapeOpts);
+    ctx.stroke();
+  }
+  window.__ready = fighters.length;
+</script>
+</body>
+</html>
