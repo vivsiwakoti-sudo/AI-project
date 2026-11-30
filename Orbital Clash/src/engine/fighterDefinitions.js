@@ -1,7 +1,7 @@
 export const FIGHTER_CLASSES = {
   "Ice Sword": {
     name: "Ice Sword",
-    color: "#87CEFA",
+    color: "#ABDCFB",
     health: 100,
     damage: 10,
     speed: 5,
@@ -15,7 +15,7 @@ export const FIGHTER_CLASSES = {
   },
   "Snake": {
     name: "Snake",
-    color: "#32CD32",
+    color: "#70DC70",
     health: 100,
     damage: 2,
     speed: 6,
@@ -29,7 +29,7 @@ export const FIGHTER_CLASSES = {
   },
   "Ninja": {
     name: "Ninja",
-    color: "#808080",
+    color: "#A7A7A7",
     health: 90,
     damage: 15,
     speed: 6,
@@ -43,7 +43,7 @@ export const FIGHTER_CLASSES = {
   },
   "Spearman": {
     name: "Spearman",
-    color: "#A52A2A",
+    color: "#D45656",
     health: 100,
     damage: 8,
     speed: 5,
@@ -57,7 +57,7 @@ export const FIGHTER_CLASSES = {
   },
   "Gunner": {
     name: "Gunner",
-    color: "#5A7D8C",
+    color: "#85A3B0",
     health: 80,
     damage: 4.5,
     damageLabel: "5-15",
@@ -72,7 +72,7 @@ export const FIGHTER_CLASSES = {
   },
   "Samurai": {
     name: "Samurai",
-    color: "#FF4500",
+    color: "#FF7D4D",
     health: 110,
     damage: 6,
     speed: 4,
@@ -86,7 +86,7 @@ export const FIGHTER_CLASSES = {
   },
   "Grappler": {
     name: "Grappler",
-    color: "#4B0082",
+    color: "#8D00F4",
     health: 100,
     damage: 5,
     speed: 5,
@@ -100,7 +100,7 @@ export const FIGHTER_CLASSES = {
   },
   "Mine Layer": {
     name: "Mine Layer",
-    color: "#B8860B",
+    color: "#F2BA2E",
     health: 90,
     damage: 10,
     speed: 5, // CONFIGURATION: Defaulted to 5, unspecified in spec.
@@ -114,7 +114,7 @@ export const FIGHTER_CLASSES = {
   },
   "Fireball": {
     name: "Fireball",
-    color: "#FF6347",
+    color: "#FF927E",
     health: 75,
     damage: 5,
     speed: 5,
@@ -128,7 +128,7 @@ export const FIGHTER_CLASSES = {
   },
   "Duplicator": {
     name: "Duplicator",
-    color: "#FF00FF",
+    color: "#FF4DFF",
     health: 75,
     damage: 2,
     speed: 5,
@@ -164,7 +164,7 @@ export const FIGHTER_CLASSES = {
   },
   "Alchemist": {
     name: "Alchemist",
-    color: "#9932CC",
+    color: "#B86FDC",
     health: 100,
     damage: 12,
     damageLabel: "Varies",
@@ -179,7 +179,7 @@ export const FIGHTER_CLASSES = {
   },
   "Assassin": {
     name: "Assassin",
-    color: "#2F4F4F",
+    color: "#5A9797",
     health: 60,
     damage: 7,
     speed: 8,
@@ -193,7 +193,7 @@ export const FIGHTER_CLASSES = {
   },
   "Mutant": {
     name: "Mutant",
-    color: "#00CED1",
+    color: "#2CFCFF",
     health: 100,
     damage: 10,
     damageLabel: "10-100",
@@ -208,7 +208,7 @@ export const FIGHTER_CLASSES = {
   },
   "Knight": {
     name: "Knight",
-    color: "#C0C0C0",
+    color: "#D4D4D4",
     health: 150,
     damage: 15,
     speed: 3,
@@ -225,7 +225,7 @@ export const FIGHTER_CLASSES = {
   },
   "Solar Beam": {
     name: "Solar Beam",
-    color: "#FFD700",
+    color: "#FFE34D",
     health: 75,
     damage: 25,
     speed: 5,
@@ -239,7 +239,7 @@ export const FIGHTER_CLASSES = {
   },
   "Berserker": {
     name: "Berserker",
-    color: "#8B0000",
+    color: "#FA0000",
     health: 125,
     damage: 8,
     speed: 5,
@@ -253,7 +253,7 @@ export const FIGHTER_CLASSES = {
   },
   "Spider": {
     name: "Spider",
-    color: "#7CFF6B",
+    color: "#A4FF97",
     health: 85,
     damage: 5,
     speed: 5,
@@ -267,7 +267,7 @@ export const FIGHTER_CLASSES = {
   },
   "Tunneler": {
     name: "Tunneler",
-    color: "#D2691E",
+    color: "#E7955A",
     health: 60,
     damage: 10,
     speed: 5,
@@ -281,7 +281,7 @@ export const FIGHTER_CLASSES = {
   },
   "Tornado": {
     name: "Tornado",
-    color: "#C8FFF0",
+    color: "#D8FFF5",
     health: 100,
     damage: 15,
     speed: 6,
@@ -295,7 +295,7 @@ export const FIGHTER_CLASSES = {
   },
   "Meteor": {
     name: "Meteor",
-    color: "#FF7A1A",
+    color: "#FFA05A",
     health: 100,
     damage: 50,
     speed: 5,
@@ -309,7 +309,7 @@ export const FIGHTER_CLASSES = {
   },
   "Black Hole": {
     name: "Black Hole",
-    color: "#6A1FD0",
+    color: "#965AE6",
     health: 100,
     damage: 15,
     speed: 5,
@@ -323,7 +323,7 @@ export const FIGHTER_CLASSES = {
   },
   "Reaper": {
     name: "Reaper",
-    color: "#483D8B",
+    color: "#7468BD",
     health: 100,
     damage: 5,
     damageLabel: "5+",
@@ -338,7 +338,7 @@ export const FIGHTER_CLASSES = {
   },
   "Vampire": {
     name: "Vampire",
-    color: "#5C0A1E",
+    color: "#CA1642",
     health: 85,
     damage: 8,
     damageLabel: "8-14",
@@ -353,7 +353,7 @@ export const FIGHTER_CLASSES = {
   },
   "Mahoraga": {
     name: "Mahoraga",
-    color: "#F7E7B0",
+    color: "#F9EEC8",
     health: 130,
     damage: 10,
     speed: 4,
@@ -369,7 +369,7 @@ export const FIGHTER_CLASSES = {
   },
   "Summoner": {
     name: "Summoner",
-    color: "#c084fc",
+    color: "#D2AAFE",
     health: 75,
     damage: 0,
     speed: 5,
@@ -383,7 +383,7 @@ export const FIGHTER_CLASSES = {
   },
   "Yeti": {
     name: "Yeti",
-    color: "#BFE3FF",
+    color: "#D2E1FF",
     health: 120,
     damage: 10,
     speed: 5,
@@ -397,7 +397,7 @@ export const FIGHTER_CLASSES = {
   },
   "Dragon": {
     name: "Dragon",
-    color: "#c8321f",
+    color: "#E67263",
     health: 110,
     damage: 5,
     speed: 8,
@@ -411,7 +411,7 @@ export const FIGHTER_CLASSES = {
   },
   "Striker": {
     name: "Striker",
-    color: "#1f8a8a",
+    color: "#3CD4D4",
     health: 100,
     damage: 10,
     speed: 5,
@@ -425,7 +425,7 @@ export const FIGHTER_CLASSES = {
   },
   "Laser Beam": {
     name: "Laser Beam",
-    color: "#ff2d55",
+    color: "#FF6C88",
     health: 100,
     damage: 5,
     speed: 10,
@@ -439,7 +439,7 @@ export const FIGHTER_CLASSES = {
   },
   "Gambler": {
     name: "Gambler",
-    color: "#f2c94c",
+    color: "#F7D982",
     health: 150,
     damage: 15,
     speed: 5,
@@ -453,7 +453,7 @@ export const FIGHTER_CLASSES = {
   },
   "Mimic": {
     name: "Mimic",
-    color: "#f0883e",
+    color: "#F4AC79",
     health: 125,
     damage: 5,
     speed: 5,
