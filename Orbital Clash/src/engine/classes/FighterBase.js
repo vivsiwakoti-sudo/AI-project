@@ -298,12 +298,12 @@ export class FighterBase {
                 this.x - nx * this.radius,
                 this.y - ny * this.radius,
                 source === "fighter" ? (other?.hitColor || other?.color || this.color) : this.hitColor || this.color,
-                Math.round(6 + impact * 14),
-                { angle: angle + Math.PI, spread: 1.5, speed: 260 + impact * 320, size: 2.4, life: 0.5 }
+                Math.round(8 + impact * 20),
+                { angle: angle + Math.PI, spread: 1.5, speed: 300 + impact * 380, size: 2.8, life: 0.55 }
             );
             if (impact > 0.7) {
                 this.particleSystem.ring(this.x - nx * this.radius, this.y - ny * this.radius, this.hitColor || this.color, {
-                    startRadius: 4, endRadius: 34 + impact * 22, life: 0.26, lineWidth: 2
+                    startRadius: 4, endRadius: 44 + impact * 30, life: 0.3, lineWidth: 3
                 });
             }
         }
@@ -468,18 +468,18 @@ export class FighterBase {
         if (crit) this.triggerHitStop(0.1);
         if (!this.particleSystem) return;
         const angle = this.lastAngle;
-        this.particleSystem.emit(this.x, this.y, crit ? "#ffd166" : (this.hitColor || this.color), crit ? 18 : 10, {
+        this.particleSystem.emit(this.x, this.y, crit ? "#ffd166" : (this.hitColor || this.color), crit ? 28 : 10, {
             angle,
             spread: 1.6,
-            speed: crit ? 420 : 300,
-            size: 2.6
+            speed: crit ? 500 : 300,
+            size: crit ? 3.2 : 2.6
         });
         if (crit || category === "AOE" || amount >= 20) {
             this.particleSystem.ring(this.x, this.y, crit ? "#ffd166" : (this.hitColor || this.color), {
                 startRadius: 10,
-                endRadius: crit ? 90 : 70,
-                life: crit ? 0.5 : 0.4,
-                lineWidth: 4
+                endRadius: crit ? 120 : 70,
+                life: crit ? 0.6 : 0.4,
+                lineWidth: crit ? 6 : 4
             });
         }
     }
@@ -919,10 +919,11 @@ export class FighterBase {
         const particles = particleSystem || this.particleSystem;
         if (particles) {
             // "Explodes into pixels of its respective color".
-            particles.emit(this.x, this.y, this.color, 70, { speed: 640, size: 4.2, life: 1.1 });
-            particles.emit(this.x, this.y, "#ffffff", 24, { speed: 820, size: 2.6, life: 0.7 });
-            particles.ring(this.x, this.y, this.color, { startRadius: this.radius, endRadius: 170, life: 0.7, lineWidth: 6 });
-            particles.ring(this.x, this.y, "#ffffff", { startRadius: this.radius * 0.6, endRadius: 110, life: 0.5, lineWidth: 3 });
+            particles.emit(this.x, this.y, this.color, 110, { speed: 760, size: 5, life: 1.3 });
+            particles.emit(this.x, this.y, "#ffffff", 40, { speed: 920, size: 2.9, life: 0.8 });
+            particles.ring(this.x, this.y, "#ffffff", { startRadius: 0, endRadius: this.radius * 1.8, life: 0.2, lineWidth: 10 });
+            particles.ring(this.x, this.y, this.color, { startRadius: this.radius, endRadius: 240, life: 0.8, lineWidth: 8 });
+            particles.ring(this.x, this.y, "#ffffff", { startRadius: this.radius * 0.6, endRadius: 160, life: 0.55, lineWidth: 5 });
         }
     }
 }

@@ -42,8 +42,8 @@ export class ParticleSystem {
 
     // Bright, fast spray plus a shock ring - the standard weapon-impact look.
     emitImpact(x, y, color, count = 18, options = {}) {
-        this.emit(x, y, color, count, { speed: 420, size: 3, ...options });
-        this.ring(x, y, color, { startRadius: 6, endRadius: 46, life: 0.34, lineWidth: 3 });
+        this.emit(x, y, color, count, { speed: 480, size: 3.4, ...options });
+        this.ring(x, y, color, { startRadius: 6, endRadius: 64, life: 0.4, lineWidth: 4 });
     }
 
     ring(x, y, color, options = {}) {

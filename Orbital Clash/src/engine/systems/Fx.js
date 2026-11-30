@@ -294,14 +294,14 @@ export function critBurst(ctx, x, y, radius, progress, color = "#ffd166") {
   ctx.globalAlpha = alpha * 0.95;
   ctx.strokeStyle = color;
   ctx.lineCap = "round";
-  ctx.shadowBlur = 16;
+  ctx.shadowBlur = 24;
   ctx.shadowColor = color;
 
-  const spikes = 8;
-  const spin = p * 0.9;
+  const spikes = 12;
+  const spin = p * 1.1;
   const inner = radius * (1 + p * 0.35);
-  const outer = radius * (1.7 + p * 1.6);
-  ctx.lineWidth = 3 * (1 - p) + 1;
+  const outer = radius * (2.1 + p * 2.2);
+  ctx.lineWidth = 4 * (1 - p) + 1.5;
   ctx.beginPath();
   for (let i = 0; i < spikes; i++) {
     const a = (i / spikes) * TAU + spin;
@@ -310,11 +310,21 @@ export function critBurst(ctx, x, y, radius, progress, color = "#ffd166") {
   }
   ctx.stroke();
 
+  // White-hot flash at the centre that fades out in the first half of the burst.
+  if (p < 0.5) {
+    ctx.globalAlpha = (1 - p * 2) * 0.9;
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.arc(x, y, radius * (0.9 + p * 0.6), 0, TAU);
+    ctx.fill();
+  }
+
   // Bright shock ring snapping outward underneath the spikes.
-  ctx.globalAlpha = alpha * 0.7;
-  ctx.lineWidth = 2.5;
+  ctx.globalAlpha = alpha * 0.9;
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.arc(x, y, radius * (0.9 + p * 1.9), 0, TAU);
+  ctx.arc(x, y, radius * (0.9 + p * 2.6), 0, TAU);
   ctx.stroke();
   ctx.restore();
 }

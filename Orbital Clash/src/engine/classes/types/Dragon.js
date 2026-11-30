@@ -167,8 +167,9 @@ export class Dragon extends FighterBase {
         const cy = clamp(y, low, high);
         this.fires.push(createFire(cx, cy));
         if (this.particleSystem) {
-            this.particleSystem.emit(x, y, "#ffb347", 60, { speed: 520, size: 4, life: 0.8 });
-            this.particleSystem.emit(x, y, "#ff4d1a", 30, { speed: 300, size: 3, life: 0.6 });
+            this.particleSystem.emit(x, y, "#ffb347", 90, { speed: 620, size: 4.6, life: 0.9 });
+            this.particleSystem.emit(x, y, "#ff4d1a", 45, { speed: 360, size: 3.4, life: 0.7 });
+            this.particleSystem.ring(x, y, "#ff8a2a", { startRadius: 12, endRadius: 150, life: 0.5, lineWidth: 6 });
         }
     }
 

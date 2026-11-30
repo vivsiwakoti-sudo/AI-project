@@ -56,9 +56,10 @@ export class MineLayer extends FighterBase {
         opponent.vx = Math.cos(angle);
         opponent.vy = Math.sin(angle);
         if (this.particleSystem) {
-            this.particleSystem.emit(mine.x, mine.y, "#ffb703", 34, { speed: 520, size: 3.6 });
-            this.particleSystem.emit(mine.x, mine.y, "#ff4d4d", 18, { speed: 380, size: 3 });
-            this.particleSystem.ring(mine.x, mine.y, "#ffb703", { startRadius: this.MINE_RADIUS * 0.6, endRadius: 130, life: 0.4, lineWidth: 5 });
+            this.particleSystem.emit(mine.x, mine.y, "#ffb703", 50, { speed: 620, size: 4.4 });
+            this.particleSystem.emit(mine.x, mine.y, "#ff4d4d", 28, { speed: 460, size: 3.6 });
+            this.particleSystem.ring(mine.x, mine.y, "#ffb703", { startRadius: this.MINE_RADIUS * 0.6, endRadius: 180, life: 0.5, lineWidth: 7 });
+            this.particleSystem.ring(mine.x, mine.y, "#ffffff", { startRadius: this.MINE_RADIUS * 0.3, endRadius: 100, life: 0.3, lineWidth: 4 });
         }
     }
 

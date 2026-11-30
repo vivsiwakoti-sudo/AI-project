@@ -25,10 +25,10 @@ export class Meteor extends FighterBase {
                 if (this.particleSystem) {
                     const cx = this.targetZone.x + this.targetZone.width / 2;
                     const cy = this.targetZone.y + this.targetZone.height / 2;
-                    this.particleSystem.emit(cx, cy, "#ff6b35", 60, { speed: 700, size: 5, life: 1 });
-                    this.particleSystem.emit(cx, cy, "#ffd166", 30, { speed: 900, size: 3, life: 0.6 });
-                    this.particleSystem.ring(cx, cy, "#ff8c42", { startRadius: 20, endRadius: 320, life: 0.7, lineWidth: 7 });
-                    this.particleSystem.ring(cx, cy, "#ffffff", { startRadius: 10, endRadius: 180, life: 0.5, lineWidth: 4 });
+                    this.particleSystem.emit(cx, cy, "#ff6b35", 90, { speed: 800, size: 5.6, life: 1.1 });
+                    this.particleSystem.emit(cx, cy, "#ffd166", 45, { speed: 1000, size: 3.4, life: 0.7 });
+                    this.particleSystem.ring(cx, cy, "#ff8c42", { startRadius: 20, endRadius: 360, life: 0.8, lineWidth: 9 });
+                    this.particleSystem.ring(cx, cy, "#ffffff", { startRadius: 10, endRadius: 220, life: 0.55, lineWidth: 5 });
                 }
                 this.impactTimer = 0.5;
                 this.impactX = this.targetZone.x + this.targetZone.width / 2;

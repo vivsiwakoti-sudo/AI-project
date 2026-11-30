@@ -267,15 +267,15 @@ export class DamageSystem {
             const color = victim.hitColor || attacker?.hitColor || attacker?.color || victim.color;
             victim.particleSystem.ring(victim.x, victim.y, "#ffd166", {
                 startRadius: victim.radius,
-                endRadius: victim.radius + 70,
-                life: 0.32,
-                lineWidth: 3,
-                alpha: 0.85
+                endRadius: victim.radius + 110,
+                life: 0.38,
+                lineWidth: 5,
+                alpha: 0.9
             });
-            victim.particleSystem.emit(victim.x, victim.y, color, isCrit ? 12 : 6, {
-                speed: isCrit ? 460 : 320,
-                size: 2.6,
-                life: 0.5
+            victim.particleSystem.emit(victim.x, victim.y, color, isCrit ? 20 : 6, {
+                speed: isCrit ? 540 : 320,
+                size: 3,
+                life: 0.6
             });
         }
     }

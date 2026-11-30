@@ -226,26 +226,38 @@ test('copied dragon fire remains active until its normal expiry', () => {
 });
 
 test('each eligible copied form runs in the battle loop with Mimic stats', () => {
-  const context = makeContext();
-  for (const name of MIMIC_CLASSES) {
-    const mimic = makeMimic();
-    const opponent = FighterFactory.createFighter('Knight', 450, 450);
-    opponent.damage = 0;
-    opponent.health = 1000000000;
-    opponent.maxHealth = 1000000000;
-    mimic.startCopiedForm(name);
-    assert.equal(mimic.maxHealth, 125, name);
-    assert.equal(mimic.damage, 5, name);
-    assert.equal(mimic.speed, 5, name);
-    for (let frame = 0; frame < 660 && !mimic.isDead && !opponent.isDead; frame++) {
-      stepBattle([mimic, opponent], { dt: 1 / 60, arenaSize: 800 });
-      if (frame % 120 === 0) mimic.draw(context);
+  const random = Math.random;
+  // Seeded so the Tunneler's random underground/teleport path is reproducible
+  // regardless of how many particles other effects consume.
+  let seed = 7;
+  Math.random = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  try {
+    const context = makeContext();
+    for (const name of MIMIC_CLASSES) {
+      const mimic = makeMimic();
+      const opponent = FighterFactory.createFighter('Knight', 450, 450);
+      opponent.damage = 0;
+      opponent.health = 1000000000;
+      opponent.maxHealth = 1000000000;
+      mimic.startCopiedForm(name);
+      assert.equal(mimic.maxHealth, 125, name);
+      assert.equal(mimic.damage, 5, name);
+      assert.equal(mimic.speed, 5, name);
+      for (let frame = 0; frame < 660 && !mimic.isDead && !opponent.isDead; frame++) {
+        stepBattle([mimic, opponent], { dt: 1 / 60, arenaSize: 800 });
+        if (frame % 120 === 0) mimic.draw(context);
+      }
+      // A move started on the final copy frame may need travel/impact time before
+      // the transformation is allowed to finish (Solar Beam is the main example).
+      for (let frame = 0; frame < 300 && mimic.mimicForm; frame++) {
+        stepBattle([mimic, opponent], { dt: 1 / 60, arenaSize: 800 });
+      }
+      assert.equal(mimic.mimicForm, null, name);
     }
-    // A move started on the final copy frame may need travel/impact time before
-    // the transformation is allowed to finish (Solar Beam is the main example).
-    for (let frame = 0; frame < 300 && mimic.mimicForm; frame++) {
-      stepBattle([mimic, opponent], { dt: 1 / 60, arenaSize: 800 });
-    }
-    assert.equal(mimic.mimicForm, null, name);
+  } finally {
+    Math.random = random;
   }
 });

@@ -132,7 +132,7 @@ export class CollisionSystem {
       const scale = 1 + hitIndex * 0.5;
       DamageSystem.applyDamage(momentum.source ?? null, fighter, 1 * scale, "Body", { ignoreCooldown: true });
       const particles = fighter.particleSystem;
-      if (particles) particles.emitImpact(fighter.x, fighter.y, "#ffd7a1", 12 * scale);
+      if (particles) particles.emitImpact(fighter.x, fighter.y, "#ffd7a1", 18 * scale);
     }
 
     return true;

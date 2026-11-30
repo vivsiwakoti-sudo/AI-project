@@ -111,8 +111,8 @@ export class Striker extends FighterBase {
     // are not thrown.
     detonate(bomb, victims) {
         if (this.particleSystem) {
-            this.particleSystem.emit(bomb.x, bomb.y, "#ffb347", 40, { speed: 420, size: 3.5, life: 0.6 });
-            this.particleSystem.ring(bomb.x, bomb.y, "#ff7a1a", { startRadius: 8, endRadius: BOMB_RADIUS, life: 0.4, lineWidth: 4 });
+            this.particleSystem.emit(bomb.x, bomb.y, "#ffb347", 60, { speed: 520, size: 4.2, life: 0.7 });
+            this.particleSystem.ring(bomb.x, bomb.y, "#ff7a1a", { startRadius: 8, endRadius: BOMB_RADIUS, life: 0.5, lineWidth: 6 });
         }
         for (const victim of victims) {
             if (victim.isDead || Math.hypot(victim.x - bomb.x, victim.y - bomb.y) >= BOMB_RADIUS + victim.radius) continue;
