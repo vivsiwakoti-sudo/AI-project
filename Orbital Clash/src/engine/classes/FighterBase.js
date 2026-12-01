@@ -338,13 +338,37 @@ export class FighterBase {
         return Math.max(0, Math.min(1, 1 - remaining / this.cooldown));
     }
 
+    // The reload a ranged charge-up tracks. Classes with their own reload timers override this.
+    chargeUpReload() {
+        return { remaining: this.cooldownTimer, total: this.cooldown };
+    }
+
     // Ranged fighters start gathering energy once 20% of their reload has passed,
-    // so the shot's readiness reads before it fires. Classes with their own timers
-    // (volleys, variable reloads) pass their remaining and total time explicitly.
-    drawChargeUp(ctx, remaining = this.cooldownTimer, total = this.cooldown) {
-        if (this.isDead || this.health <= 0 || !(total > 0) || !(remaining > 0)) return;
+    // so the shot's readiness reads before it fires.
+    chargeUpProgress() {
+        const { remaining, total } = this.chargeUpReload();
+        if (this.isDead || this.health <= 0 || !(total > 0) || !(remaining > 0)) return null;
         const progress = Math.min(1, 1 - remaining / total);
-        if (progress < 0.2) return;
+        return progress < 0.2 ? null : progress;
+    }
+
+    // Plays the charge-up tone once when the reload crosses 20%, sized to the time left
+    // so it swells toward the shot. Re-arms once the reload restarts after firing.
+    trackChargeUpSfx() {
+        const progress = this.chargeUpProgress();
+        if (progress === null) {
+            this.chargeUpSfxArmed = false;
+            return;
+        }
+        if (this.chargeUpSfxArmed) return;
+        this.chargeUpSfxArmed = true;
+        const { remaining } = this.chargeUpReload();
+        audioManager.playChargeUpSfx(remaining);
+    }
+
+    drawChargeUp(ctx) {
+        const progress = this.chargeUpProgress();
+        if (progress === null) return;
         const t = (progress - 0.2) / 0.8;
         const time = Date.now() / 1000;
         const pulse = 0.5 + 0.5 * Math.sin(time * 12);

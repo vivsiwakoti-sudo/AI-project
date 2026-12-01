@@ -163,8 +163,13 @@ export class Spearman extends FighterBase {
         this.spearAngle = 0;
     }
 
+    chargeUpReload() {
+        return { remaining: this.spearCooldown, total: SPEAR_INTERVAL };
+    }
+
     update(dt, opponent) {
         super.update(dt, opponent);
+        this.trackChargeUpSfx();
         this.spearCooldown -= dt;
         
         // The thrown spear is an actual missile that can miss (and lodge in the
@@ -235,7 +240,7 @@ export class Spearman extends FighterBase {
     draw(ctx) {
         super.draw(ctx);
         if (this.isDead || this.health <= 0) return;
-        this.drawChargeUp(ctx, this.spearCooldown, SPEAR_INTERVAL);
+        this.drawChargeUp(ctx);
         
         this.projectiles.forEach(spear => {
             spear.draw(ctx);

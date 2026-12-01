@@ -60,6 +60,7 @@ export class Gambler extends FighterBase {
 
     update(dt, opponent) {
         super.update(dt, opponent);
+        this.trackChargeUpSfx();
 
         if (this.cooldownTimer <= 0 && opponent) {
             this.throwDie(opponent);

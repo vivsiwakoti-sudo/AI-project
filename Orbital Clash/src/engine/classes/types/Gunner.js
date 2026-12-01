@@ -29,8 +29,13 @@ export class Gunner extends FighterBase {
         this.fixedPattern = index;
     }
 
+    chargeUpReload() {
+        return { remaining: this.cooldownTimer, total: this.cooldownTotal };
+    }
+
     update(dt, opponent) {
         super.update(dt, opponent);
+        this.trackChargeUpSfx();
         // cooldownTimer is ticked by FighterBase; do not decrement it again here.
         this.lastShotTime -= dt;
         this.muzzleFlash = Math.max(0, (this.muzzleFlash || 0) - dt * 4);
@@ -110,7 +115,7 @@ export class Gunner extends FighterBase {
     draw(ctx) {
         super.draw(ctx);
         if (this.isDead || this.health <= 0) return;
-        this.drawChargeUp(ctx, this.cooldownTimer, this.cooldownTotal);
+        this.drawChargeUp(ctx);
 
         this.projectiles.forEach(p => drawBolt(ctx, p.x, p.y, p.vx, p.vy, { color: "#ffd54a", radius: 4.5, tail: Math.min(48, Math.hypot(p.vx, p.vy) * 8) }));
 

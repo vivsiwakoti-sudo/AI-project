@@ -147,9 +147,9 @@ function playExplosion(ctx, dest, time, opts = {}) {
 
 // A rising "charge" whoosh, used for beams and big wind-ups.
 function playChargeUp(ctx, dest, time, opts = {}) {
-  const { gain = 0.22, from = 180, to = 1400, duration = 0.5 } = opts;
+  const { gain = 0.22, from = 180, to = 1400, duration = 0.5, type = "sawtooth" } = opts;
   const osc = ctx.createOscillator();
-  osc.type = "sawtooth";
+  osc.type = type;
   osc.frequency.setValueAtTime(from, time);
   osc.frequency.exponentialRampToValueAtTime(to, time + duration);
   const filter = ctx.createBiquadFilter();
@@ -894,6 +894,14 @@ class AudioManager {
   playSolarCharge(duration = 2) {
     const ctx = this.ensureContext();
     playSolarCharge(ctx, this.sfxGain, ctx.currentTime, { gain: 0.26, duration });
+  }
+
+  // A ranged fighter's reload nearing its shot: a soft rising hum that lasts the
+  // rest of the reload. Throttled so several fighters charging together don't stack.
+  playChargeUpSfx(duration) {
+    const ctx = this.ensureContext();
+    if (!this.statusSfxReady("rangedCharge", 0.12)) return;
+    playChargeUp(ctx, this.sfxGain, ctx.currentTime, { gain: 0.08, from: 600, to: 1500, duration, type: "triangle" });
   }
 
   // The Solar Beam's actual discharge when the shot fires.

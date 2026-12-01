@@ -18,6 +18,7 @@ export class SolarBeam extends FighterBase {
 
     update(dt, opponent) {
         super.update(dt, opponent);
+        this.trackChargeUpSfx();
 
         if (this.beamActive) {
             // The beam is a travelling hitbox, so it can strike any fighter it

@@ -58,6 +58,7 @@ export class Ninja extends FighterBase {
 
     update(dt, opponent) {
         super.update(dt, opponent);
+        this.trackChargeUpSfx();
         // cooldownTimer is ticked by FighterBase; do not decrement it again here.
 
         if (!this.ropeActive && this.cooldownTimer <= 0 && opponent) {

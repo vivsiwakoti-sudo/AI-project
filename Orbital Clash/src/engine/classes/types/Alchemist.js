@@ -50,6 +50,7 @@ export class Alchemist extends FighterBase {
 
     update(dt, opponent) {
         super.update(dt, opponent);
+        this.trackChargeUpSfx();
         // cooldownTimer is ticked by FighterBase; do not decrement it again here.
         this.potionAngle += dt * 4; // Rotate potions around body
         this.throwAnimation = Math.max(0, this.throwAnimation - dt);

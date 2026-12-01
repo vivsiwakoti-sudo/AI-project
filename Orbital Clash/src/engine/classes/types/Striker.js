@@ -41,8 +41,8 @@ export class Striker extends FighterBase {
     update(dt, opponent) {
         this.animTime += dt;
         super.update(dt, opponent);
+        this.trackChargeUpSfx();
         if (this.isDead) {
-            this.planes = [];
             this.bombs = [];
             return;
         }

@@ -20,8 +20,13 @@ export class Fireball extends FighterBase {
         this.shotsFired = 0;
     }
 
+    chargeUpReload() {
+        return { remaining: this.attackTimer, total: VOLLEY_INTERVAL };
+    }
+
     update(dt, opponent) {
         super.update(dt, opponent);
+        this.trackChargeUpSfx();
         // While attack-paused (e.g. latched by the Vampire's Blood Dash) the volley
         // timer is held still, so no fresh fireballs leave the launcher.
         if (this.attackPauseTimer <= 0) this.attackTimer -= dt;
@@ -86,7 +91,7 @@ export class Fireball extends FighterBase {
 
     draw(ctx) {
         super.draw(ctx);
-        this.drawChargeUp(ctx, this.attackTimer, VOLLEY_INTERVAL);
+        this.drawChargeUp(ctx);
         
         // Draw projectiles with fire effects
         this.projectiles.forEach((p, index) => {
