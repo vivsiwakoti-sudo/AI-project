@@ -8,6 +8,7 @@ const BURN_DURATION = 5;
 const BURN_TICK_INTERVAL = 1;
 const BURN_TICK_DAMAGE = 1;
 const MAX_BURNS = 8;
+const VOLLEY_INTERVAL = 3;
 // Shared across every Fireball so burns from different fighters never collide by name.
 let burnSerial = 0;
 
@@ -38,7 +39,7 @@ export class Fireball extends FighterBase {
                 this.projectiles.push(new Projectile(this.x, this.y, vx, vy, 0, this));
             }
             audioManager.playShotSfx("Fireball");
-            this.attackTimer = 3;
+            this.attackTimer = VOLLEY_INTERVAL;
         }
 
         this.projectiles.forEach(p => {
@@ -85,6 +86,7 @@ export class Fireball extends FighterBase {
 
     draw(ctx) {
         super.draw(ctx);
+        this.drawChargeUp(ctx, this.attackTimer, VOLLEY_INTERVAL);
         
         // Draw projectiles with fire effects
         this.projectiles.forEach((p, index) => {

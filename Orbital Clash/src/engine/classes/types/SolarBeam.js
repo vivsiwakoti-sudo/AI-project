@@ -102,6 +102,7 @@ export class SolarBeam extends FighterBase {
 
     draw(ctx, time = 0) {
         super.draw(ctx, time);
+        this.drawChargeUp(ctx);
         if (this.isCharging) {
             const progress = Math.min(1, this.chargeTimer / 2);
             const pulse = (Math.sin(time * 14) + 1) / 2;

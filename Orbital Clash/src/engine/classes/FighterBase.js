@@ -338,6 +338,49 @@ export class FighterBase {
         return Math.max(0, Math.min(1, 1 - remaining / this.cooldown));
     }
 
+    // Ranged fighters start gathering energy once 20% of their reload has passed,
+    // so the shot's readiness reads before it fires. Classes with their own timers
+    // (volleys, variable reloads) pass their remaining and total time explicitly.
+    drawChargeUp(ctx, remaining = this.cooldownTimer, total = this.cooldown) {
+        if (this.isDead || this.health <= 0 || !(total > 0) || !(remaining > 0)) return;
+        const progress = Math.min(1, 1 - remaining / total);
+        if (progress < 0.2) return;
+        const t = (progress - 0.2) / 0.8;
+        const time = Date.now() / 1000;
+        const pulse = 0.5 + 0.5 * Math.sin(time * 12);
+
+        ctx.save();
+        // Soft core glow that swells as the shot nears.
+        ctx.globalAlpha = (0.12 + 0.2 * t) * (0.75 + 0.25 * pulse);
+        ctx.fillStyle = this.color;
+        ctx.shadowBlur = 12 + 10 * t;
+        ctx.shadowColor = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius + 4 + 4 * t, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Clock-style ring that fills with the charge.
+        ctx.globalAlpha = 0.45 + 0.4 * t;
+        ctx.strokeStyle = this.color;
+        ctx.lineWidth = 1.5 + t;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * t);
+        ctx.stroke();
+
+        // Motes streaming inward toward the body.
+        ctx.fillStyle = "#ffffff";
+        for (let i = 0; i < 6; i++) {
+            const phase = (time * 1.6 + i / 6) % 1;
+            const r = this.radius + 6 + (1 - phase) * 22;
+            const angle = this.spinAngle * 1.5 + i * (Math.PI / 3);
+            ctx.globalAlpha = t * Math.sin(phase * Math.PI);
+            ctx.beginPath();
+            ctx.arc(this.x + Math.cos(angle) * r, this.y + Math.sin(angle) * r, 1.2 + 1.6 * t, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
     // Restarts the ability timer; called by every class when its ability fires.
     useAbility() {
         if (Number.isFinite(this.cooldown) && this.cooldown > 0) this.cooldownTimer = this.cooldown;

@@ -153,6 +153,8 @@ class Spear extends Projectile {
     }
 }
 
+const SPEAR_INTERVAL = 3.5;
+
 export class Spearman extends FighterBase {
     constructor(data, x, y) {
         super(data, x, y);
@@ -226,13 +228,14 @@ export class Spearman extends FighterBase {
             const vy = Math.sin(angle) * 12;
             this.projectiles.push(new Spear(this.x, this.y, vx, vy, this));
             audioManager.playShotSfx("Spearman");
-            this.spearCooldown = 3.5;
+            this.spearCooldown = SPEAR_INTERVAL;
         }
     }
 
     draw(ctx) {
         super.draw(ctx);
         if (this.isDead || this.health <= 0) return;
+        this.drawChargeUp(ctx, this.spearCooldown, SPEAR_INTERVAL);
         
         this.projectiles.forEach(spear => {
             spear.draw(ctx);

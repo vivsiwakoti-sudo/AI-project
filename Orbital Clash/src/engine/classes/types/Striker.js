@@ -127,6 +127,7 @@ export class Striker extends FighterBase {
         if (alive) for (const bomb of this.bombs) this.drawBlastZone(ctx, bomb);
         super.draw(ctx);
         if (!alive) return;
+        this.drawChargeUp(ctx);
         for (const plane of this.planes) this.drawPlane(ctx, plane);
         for (const bomb of this.bombs) this.drawBomb(ctx, bomb);
     }

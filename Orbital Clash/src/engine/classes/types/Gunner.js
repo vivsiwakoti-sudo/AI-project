@@ -17,6 +17,8 @@ export class Gunner extends FighterBase {
         super(data, x, y);
         this.projectiles = [];
         this.cooldownTimer = 0;
+        // Length of the reload started by the last burst; patterns differ in reload.
+        this.cooldownTotal = 0;
         this.lastShotTime = 0;
         this.gunBarrelAngle = 0;
         // Index into GUNNER_PATTERNS used for every shot, or null for a random burst.
@@ -93,6 +95,7 @@ export class Gunner extends FighterBase {
         audioManager.playShotSfx("Gunner");
 
         this.cooldownTimer = cooldown;
+        this.cooldownTotal = cooldown;
         this.lastShotTime = 0.2;
         this.muzzleFlash = 1;
         if (this.particleSystem) {
@@ -107,6 +110,7 @@ export class Gunner extends FighterBase {
     draw(ctx) {
         super.draw(ctx);
         if (this.isDead || this.health <= 0) return;
+        this.drawChargeUp(ctx, this.cooldownTimer, this.cooldownTotal);
 
         this.projectiles.forEach(p => drawBolt(ctx, p.x, p.y, p.vx, p.vy, { color: "#ffd54a", radius: 4.5, tail: Math.min(48, Math.hypot(p.vx, p.vy) * 8) }));
 

@@ -222,6 +222,7 @@ export class Ninja extends FighterBase {
 
     draw(ctx) {
         super.draw(ctx);
+        this.drawChargeUp(ctx);
 
         if (this.ropeActive && this.ropeDart) {
             const dart = this.ropeDart;

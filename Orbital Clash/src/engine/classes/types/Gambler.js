@@ -194,6 +194,7 @@ export class Gambler extends FighterBase {
 
     draw(ctx) {
         super.draw(ctx);
+        this.drawChargeUp(ctx);
         if (!this.isDead && this.health > 0) {
             if (this.shieldHits > 0) this.drawShield(ctx);
             if (this.vulnerableHits > 0) this.drawVulnerableMark(ctx);

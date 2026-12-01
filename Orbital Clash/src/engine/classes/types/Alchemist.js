@@ -207,6 +207,7 @@ export class Alchemist extends FighterBase {
 
     draw(ctx) {
         super.draw(ctx);
+        this.drawChargeUp(ctx);
 
         // Throwing arm and release flash.
         if (this.throwAnimation > 0) {
