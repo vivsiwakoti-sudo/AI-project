@@ -581,22 +581,20 @@
   mask-image: radial-gradient(ellipse 60% 60% at 50% 40%, transparent 0 24%, #000 66%);
 }
 
+/* One tile = one period of a triangular lattice with 72px row spacing. Its vertices
+   sit at (0,0) and (a/2,72), where a = 83.14. The dots layer uses the same tile,
+   offset so its dots land on those vertices. */
 .roster-backdrop-mesh {
-  background-image:
-    repeating-linear-gradient(0deg, rgba(110, 190, 255, 0.4) 0 1px, transparent 1px 72px),
-    repeating-linear-gradient(60deg, rgba(110, 190, 255, 0.4) 0 1px, transparent 1px 72px),
-    repeating-linear-gradient(120deg, rgba(110, 190, 255, 0.4) 0 1px, transparent 1px 72px);
-  animation: roster-mesh-sway 18s var(--ease) infinite alternate;
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 83.14 144' fill='none' stroke='rgb(110,190,255)' stroke-opacity='0.4' stroke-width='1'><path d='M-83.14 0H166.28M-83.14 72H166.28M-83.14 144H166.28M-83.14-144L166.28 288M166.28-144L-83.14 288'/></svg>");
+  background-size: 83.14px 144px;
+  animation: roster-mesh-sway 6s var(--ease) infinite alternate;
 }
 
 .roster-backdrop-nodes {
-  background-image:
-    radial-gradient(circle at 20px 20px, #f0abfc 0 2px, transparent 3px),
-    radial-gradient(circle at 103px 20px, #f0abfc 0 2px, transparent 3px),
-    radial-gradient(circle at 62px 92px, #e879f9 0 2px, transparent 3px),
-    radial-gradient(circle at 145px 92px, #e879f9 0 2px, transparent 3px);
-  background-size: 166px 144px;
-  animation: roster-node-glow 4.5s ease-in-out infinite alternate;
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 83.14 144'><circle cx='20.785' cy='36' r='2' fill='rgb(240,171,252)'/><circle cx='62.355' cy='108' r='2' fill='rgb(232,121,249)'/></svg>");
+  background-size: 83.14px 144px;
+  background-position: -20.785px -36px;
+  animation: roster-mesh-sway 6s var(--ease) infinite alternate, roster-node-glow 4.5s ease-in-out infinite alternate;
 }
 
 .roster-backdrop-vortex {
@@ -609,13 +607,13 @@
   border-radius: 50%;
   background: radial-gradient(closest-side, transparent 56%, rgba(0, 242, 255, 0.5) 70%, rgba(120, 90, 255, 0.35) 82%, transparent 100%);
   transform: scaleY(0.42);
-  animation: roster-vortex-spin 70s linear infinite;
+  animation: roster-vortex-spin 25s linear infinite;
 }
 
 .roster-backdrop-vortex-inner {
   width: min(80%, 760px);
   background: radial-gradient(closest-side, transparent 60%, rgba(232, 121, 249, 0.45) 74%, transparent 100%);
-  animation-duration: 45s;
+  animation-duration: 16s;
   animation-direction: reverse;
 }
 
