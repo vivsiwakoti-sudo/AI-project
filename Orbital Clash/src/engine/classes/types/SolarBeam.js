@@ -18,7 +18,7 @@ export class SolarBeam extends FighterBase {
 
     update(dt, opponent) {
         super.update(dt, opponent);
-        this.trackChargeUpSfx();
+        this.trackChargeUpSfx("SolarBeam");
 
         if (this.beamActive) {
             // The beam is a travelling hitbox, so it can strike any fighter it
@@ -99,6 +99,30 @@ export class SolarBeam extends FighterBase {
                 };
             }
         }
+    }
+
+    // Sun rays spin out from the body, lengthening and brightening as the reload fills.
+    paintChargeUp(ctx, t, time) {
+        const inner = this.radius + 6;
+        const rays = 10;
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(time * 1.2);
+        ctx.lineCap = "round";
+        ctx.shadowBlur = 6 + 8 * t;
+        ctx.shadowColor = "#ffe34d";
+        for (let i = 0; i < rays; i++) {
+            const a = (i / rays) * Math.PI * 2;
+            const long = i % 2 === 0;
+            const len = (4 + 12 * t) * (long ? 1 : 0.55);
+            ctx.strokeStyle = `rgba(255, 227, 77, ${0.35 + 0.5 * t})`;
+            ctx.lineWidth = long ? 2.5 : 1.5;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+            ctx.lineTo(Math.cos(a) * (inner + len), Math.sin(a) * (inner + len));
+            ctx.stroke();
+        }
+        ctx.restore();
     }
 
     draw(ctx, time = 0) {

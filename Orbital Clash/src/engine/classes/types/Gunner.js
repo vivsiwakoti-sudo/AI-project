@@ -35,7 +35,7 @@ export class Gunner extends FighterBase {
 
     update(dt, opponent) {
         super.update(dt, opponent);
-        this.trackChargeUpSfx();
+        this.trackChargeUpSfx("Gunner");
         // cooldownTimer is ticked by FighterBase; do not decrement it again here.
         this.lastShotTime -= dt;
         this.muzzleFlash = Math.max(0, (this.muzzleFlash || 0) - dt * 4);
@@ -110,6 +110,42 @@ export class Gunner extends FighterBase {
                 "#ffd76a", 8, { angle: baseAngle, spread: 0.8, speed: 320, size: 2.4 }
             );
         }
+    }
+
+    // A notched ratchet ring fills clockwise while brass rounds orbit the body, one more
+    // for each step of the charge.
+    paintChargeUp(ctx, t, time) {
+        const r = this.radius + 14;
+        ctx.save();
+        ctx.strokeStyle = this.color;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.5 + 0.4 * t;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * t);
+        ctx.stroke();
+
+        ctx.lineWidth = 1.2;
+        ctx.globalAlpha = 0.6;
+        for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(this.x + Math.cos(a) * (r - 3), this.y + Math.sin(a) * (r - 3));
+            ctx.lineTo(this.x + Math.cos(a) * (r + 3), this.y + Math.sin(a) * (r + 3));
+            ctx.stroke();
+        }
+
+        const rounds = 1 + Math.floor(t * 4);
+        ctx.fillStyle = "#d9a441";
+        for (let i = 0; i < rounds; i++) {
+            const a = time * 2.5 + (i / rounds) * Math.PI * 2;
+            ctx.save();
+            ctx.translate(this.x + Math.cos(a) * r, this.y + Math.sin(a) * r);
+            ctx.rotate(a + Math.PI / 2);
+            ctx.globalAlpha = 0.9;
+            ctx.fillRect(-1.6, -4, 3.2, 8);
+            ctx.restore();
+        }
+        ctx.restore();
     }
 
     draw(ctx) {

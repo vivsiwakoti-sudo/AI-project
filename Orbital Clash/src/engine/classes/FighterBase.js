@@ -352,9 +352,10 @@ export class FighterBase {
         return progress < 0.2 ? null : progress;
     }
 
-    // Plays the charge-up tone once when the reload crosses 20%, sized to the time left
-    // so it swells toward the shot. Re-arms once the reload restarts after firing.
-    trackChargeUpSfx() {
+    // Plays the character's charge-up cue once when the reload crosses 20%, sized to the
+    // time left so it swells toward the shot. `weapon` is the class name the audio layer
+    // keys its sound on. Re-arms once the reload restarts after firing.
+    trackChargeUpSfx(weapon) {
         const progress = this.chargeUpProgress();
         if (progress === null) {
             this.chargeUpSfxArmed = false;
@@ -363,14 +364,19 @@ export class FighterBase {
         if (this.chargeUpSfxArmed) return;
         this.chargeUpSfxArmed = true;
         const { remaining } = this.chargeUpReload();
-        audioManager.playChargeUpSfx(remaining);
+        audioManager.playChargeUpSfx(remaining, weapon);
     }
 
     drawChargeUp(ctx) {
         const progress = this.chargeUpProgress();
         if (progress === null) return;
         const t = (progress - 0.2) / 0.8;
-        const time = Date.now() / 1000;
+        this.paintChargeUp(ctx, t, Date.now() / 1000);
+    }
+
+    // Each ranged class paints its own charge-up look. `t` runs 0 → 1 over the
+    // gathering phase and `time` is in seconds. This generic ring is the fallback.
+    paintChargeUp(ctx, t, time) {
         const pulse = 0.5 + 0.5 * Math.sin(time * 12);
 
         ctx.save();

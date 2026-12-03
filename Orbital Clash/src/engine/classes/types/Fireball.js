@@ -26,7 +26,7 @@ export class Fireball extends FighterBase {
 
     update(dt, opponent) {
         super.update(dt, opponent);
-        this.trackChargeUpSfx();
+        this.trackChargeUpSfx("Fireball");
         // While attack-paused (e.g. latched by the Vampire's Blood Dash) the volley
         // timer is held still, so no fresh fireballs leave the launcher.
         if (this.attackPauseTimer <= 0) this.attackTimer -= dt;
@@ -87,6 +87,32 @@ export class Fireball extends FighterBase {
             }
         });
         this.projectiles = this.projectiles.filter(p => p.active);
+    }
+
+    // Flame tongues lick up from the launcher, fanned over the top of the body. More of
+    // them, and taller ones, appear as the volley heats up.
+    paintChargeUp(ctx, t, time) {
+        const count = 4 + Math.floor(t * 4);
+        ctx.save();
+        for (let i = 0; i < count; i++) {
+            const fan = -Math.PI / 2 + (i - (count - 1) / 2) * 0.55;
+            const phase = (time * 2.2 + i * 0.37) % 1;
+            const len = (8 + 16 * t) * phase;
+            const sway = Math.sin(time * 9 + i) * 3 * phase;
+            const base = -(this.radius + 2);
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(fan + Math.PI / 2);
+            ctx.globalAlpha = t * Math.sin(phase * Math.PI) * 0.85;
+            ctx.fillStyle = i % 2 ? "#ffb347" : this.color;
+            ctx.beginPath();
+            ctx.moveTo(-4, base);
+            ctx.quadraticCurveTo(-3 + sway * 0.5, base - len * 0.5, sway, base - len);
+            ctx.quadraticCurveTo(3 + sway * 0.5, base - len * 0.5, 4, base);
+            ctx.fill();
+            ctx.restore();
+        }
+        ctx.restore();
     }
 
     draw(ctx) {

@@ -896,12 +896,62 @@ class AudioManager {
     playSolarCharge(ctx, this.sfxGain, ctx.currentTime, { gain: 0.26, duration });
   }
 
-  // A ranged fighter's reload nearing its shot: a soft rising hum that lasts the
-  // rest of the reload. Throttled so several fighters charging together don't stack.
-  playChargeUpSfx(duration) {
+  // A ranged fighter's reload nearing its shot: each character has its own voice for
+  // the rest of the reload. Throttled per weapon so several of one class charging
+  // together don't stack, while different classes can still be heard.
+  playChargeUpSfx(duration, weapon = null) {
     const ctx = this.ensureContext();
-    if (!this.statusSfxReady("rangedCharge", 0.12)) return;
-    playChargeUp(ctx, this.sfxGain, ctx.currentTime, { gain: 0.08, from: 600, to: 1500, duration, type: "triangle" });
+    if (!this.statusSfxReady(`rangedCharge:${weapon}`, 0.12)) return;
+    const now = ctx.currentTime;
+    switch (weapon) {
+      case "Gunner":
+        // Ratchet ticks that speed up as the spring winds.
+        for (let t = 0, gap = 0.22; t < duration - 0.05; t += gap, gap = Math.max(0.06, gap * 0.85)) {
+          playNoiseBurst(ctx, this.sfxGain, now + t, 0.02, { filterType: "highpass", filterFreq: 3000, gain: 0.1 });
+          playTone(ctx, this.sfxGain, 1800, now + t, 0.02, { type: "square", gain: 0.035, attack: 0.001, release: 0.02 });
+        }
+        return;
+      case "Spearman":
+        // A breathy wind whistle climbing in pitch.
+        playNoiseBurst(ctx, this.sfxGain, now, duration, { filterType: "bandpass", filterFreq: 900, sweepTo: 2400, gain: 0.07, q: 3 });
+        playSweep(ctx, this.sfxGain, now, { type: "sine", from: 520, to: 1400, duration, gain: 0.06 });
+        return;
+      case "Fireball":
+        // A low roar building under scattered crackles.
+        playNoiseBurst(ctx, this.sfxGain, now, duration, { filterType: "lowpass", filterFreq: 300, sweepTo: 700, gain: 0.14 });
+        for (let t = Math.random() * 0.05; t < duration; t += 0.07 + Math.random() * 0.12) {
+          playNoiseBurst(ctx, this.sfxGain, now + t, 0.03, { filterType: "highpass", filterFreq: 2500, gain: 0.08 });
+        }
+        return;
+      case "Alchemist":
+        // A brew bubbling up: small upward blips that come faster as it nears.
+        for (let t = 0; t < duration; t += 0.16 - 0.1 * (t / duration) + Math.random() * 0.05) {
+          const f = 350 + Math.random() * 250;
+          playSweep(ctx, this.sfxGain, now + t, { type: "sine", from: f, to: f * 2, duration: 0.07, gain: 0.07 });
+        }
+        return;
+      case "Gambler":
+        // Coins chinking as they flip: paired bright tings.
+        for (let t = 0.05; t < duration; t += 0.35 + Math.random() * 0.15) {
+          playTone(ctx, this.sfxGain, 2637, now + t, 0.25, { type: "sine", gain: 0.07, attack: 0.001, release: 0.4 });
+          playTone(ctx, this.sfxGain, 3951, now + t, 0.2, { type: "sine", gain: 0.04, attack: 0.001, release: 0.35 });
+        }
+        return;
+      case "Ninja":
+        // A faint, sweeping hiss, like a blade drawn quietly.
+        playNoiseBurst(ctx, this.sfxGain, now, duration, { filterType: "highpass", filterFreq: 4000, sweepTo: 7000, gain: 0.05, q: 0.7 });
+        return;
+      case "Striker":
+        // A climbing jet-engine whine.
+        playChargeUp(ctx, this.sfxGain, now, { gain: 0.06, from: 150, to: 420, duration, type: "sawtooth" });
+        return;
+      case "SolarBeam":
+        // Sunlight gathering: a shimmer of harmonics swelling in.
+        [1, 1.5, 2].forEach(h => playTone(ctx, this.sfxGain, 880 * h, now, duration, { type: "sine", gain: 0.035, attack: duration * 0.8, release: 0.15 }));
+        return;
+      default:
+        playChargeUp(ctx, this.sfxGain, now, { gain: 0.08, from: 600, to: 1500, duration, type: "triangle" });
+    }
   }
 
   // The Solar Beam's actual discharge when the shot fires.

@@ -60,7 +60,7 @@ export class Gambler extends FighterBase {
 
     update(dt, opponent) {
         super.update(dt, opponent);
-        this.trackChargeUpSfx();
+        this.trackChargeUpSfx("Gambler");
 
         if (this.cooldownTimer <= 0 && opponent) {
             this.throwDie(opponent);
@@ -191,6 +191,31 @@ export class Gambler extends FighterBase {
                 }
             }
         });
+    }
+
+    // Gold coins orbit on a tilted ring and flip edge-on as they turn, like a bet being
+    // tossed over and over. More coins join as the reload fills.
+    paintChargeUp(ctx, t, time) {
+        const coins = 2 + Math.floor(t * 3);
+        const orbit = this.radius + 14;
+        ctx.save();
+        ctx.fillStyle = "#F7D982";
+        ctx.strokeStyle = "#8a6a1f";
+        ctx.lineWidth = 1;
+        for (let i = 0; i < coins; i++) {
+            const a = time * (1.4 + 0.3 * t) + (i / coins) * Math.PI * 2;
+            const flip = Math.cos(time * 9 + i * 1.7);
+            ctx.save();
+            ctx.translate(this.x + Math.cos(a) * orbit, this.y + Math.sin(a) * orbit * 0.45);
+            ctx.scale(Math.max(0.15, Math.abs(flip)), 1);
+            ctx.globalAlpha = 0.4 + 0.5 * t;
+            ctx.beginPath();
+            ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+        ctx.restore();
     }
 
     draw(ctx) {

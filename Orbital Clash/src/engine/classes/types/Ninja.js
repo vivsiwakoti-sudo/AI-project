@@ -58,7 +58,7 @@ export class Ninja extends FighterBase {
 
     update(dt, opponent) {
         super.update(dt, opponent);
-        this.trackChargeUpSfx();
+        this.trackChargeUpSfx("Ninja");
         // cooldownTimer is ticked by FighterBase; do not decrement it again here.
 
         if (!this.ropeActive && this.cooldownTimer <= 0 && opponent) {
@@ -219,6 +219,35 @@ export class Ninja extends FighterBase {
                 this.cooldownTimer = this.cooldown || 6;
             }
         }
+    }
+
+    // Two shuriken whirl on tight orbits, spinning faster and drawing closer as the
+    // reload fills.
+    paintChargeUp(ctx, t, time) {
+        ctx.save();
+        ctx.fillStyle = "#d8dde3";
+        ctx.strokeStyle = "#5b6470";
+        ctx.lineWidth = 0.8;
+        for (let i = 0; i < 2; i++) {
+            const a = time * (5 + 6 * t) + i * Math.PI;
+            const orbit = this.radius + 16 - 6 * t;
+            ctx.save();
+            ctx.translate(this.x + Math.cos(a) * orbit, this.y + Math.sin(a) * orbit);
+            ctx.rotate(time * 12 + i);
+            ctx.globalAlpha = 0.5 + 0.45 * t;
+            ctx.beginPath();
+            for (let p = 0; p < 8; p++) {
+                const reach = p % 2 ? 1.8 : 6;
+                const ang = (p / 8) * Math.PI * 2;
+                if (p) ctx.lineTo(Math.cos(ang) * reach, Math.sin(ang) * reach);
+                else ctx.moveTo(Math.cos(ang) * reach, Math.sin(ang) * reach);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+        ctx.restore();
     }
 
     draw(ctx) {

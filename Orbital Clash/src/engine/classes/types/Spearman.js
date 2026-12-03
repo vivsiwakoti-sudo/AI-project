@@ -169,7 +169,7 @@ export class Spearman extends FighterBase {
 
     update(dt, opponent) {
         super.update(dt, opponent);
-        this.trackChargeUpSfx();
+        this.trackChargeUpSfx("Spearman");
         this.spearCooldown -= dt;
         
         // The thrown spear is an actual missile that can miss (and lodge in the
@@ -235,6 +235,36 @@ export class Spearman extends FighterBase {
             audioManager.playShotSfx("Spearman");
             this.spearCooldown = SPEAR_INTERVAL;
         }
+    }
+
+    // Thrust streaks run along the spear's aim line, gathering toward the tip as the
+    // reload fills, with a glint building at the point.
+    paintChargeUp(ctx, t, time) {
+        const tipX = this.radius + 34;
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.spearAngle);
+        ctx.lineCap = "round";
+        ctx.strokeStyle = "#dfe9f5";
+        for (let i = 0; i < 5; i++) {
+            const phase = (time * 2 + i / 5) % 1;
+            const lateral = (i - 2) * (4 + 3 * t);
+            const start = this.radius + 6 + phase * (tipX - this.radius);
+            ctx.globalAlpha = t * Math.sin(phase * Math.PI);
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(start, lateral);
+            ctx.lineTo(start + 10 + 14 * t, lateral);
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 0.4 + 0.5 * t;
+        ctx.fillStyle = "#ffffff";
+        ctx.shadowBlur = 8 + 10 * t;
+        ctx.shadowColor = this.color;
+        ctx.beginPath();
+        ctx.arc(tipX, 0, 2 + 2.5 * t, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
     }
 
     draw(ctx) {

@@ -50,7 +50,7 @@ export class Alchemist extends FighterBase {
 
     update(dt, opponent) {
         super.update(dt, opponent);
-        this.trackChargeUpSfx();
+        this.trackChargeUpSfx("Alchemist");
         // cooldownTimer is ticked by FighterBase; do not decrement it again here.
         this.potionAngle += dt * 4; // Rotate potions around body
         this.throwAnimation = Math.max(0, this.throwAnimation - dt);
@@ -204,6 +204,33 @@ export class Alchemist extends FighterBase {
             victim.isStuck = true;
             this.cooldownTimer = this.cooldown / 2;
         }
+    }
+
+    // Bubbles rise out of the flask and pop at the top of their path. More of them, and
+    // faster ones, appear as the brew nears its shot.
+    paintChargeUp(ctx, t, time) {
+        const count = 3 + Math.floor(t * 4);
+        ctx.save();
+        ctx.strokeStyle = this.color;
+        ctx.fillStyle = this.color;
+        ctx.lineWidth = 1.2;
+        for (let i = 0; i < count; i++) {
+            const phase = (time * (0.8 + 0.6 * t) + i / count) % 1;
+            const x = this.x + Math.sin(i * 5.1 + phase * 2) * (this.radius * 0.7);
+            const y = this.y + this.radius - phase * (this.radius * 2 + 20);
+            ctx.beginPath();
+            if (phase < 0.85) {
+                ctx.globalAlpha = 0.25 + 0.5 * t;
+                ctx.arc(x, y, 1.6 + 1.4 * t, 0, Math.PI * 2);
+                ctx.stroke();
+            } else {
+                const pop = (phase - 0.85) / 0.15;
+                ctx.globalAlpha = (1 - pop) * t;
+                ctx.arc(x, y, 2 + pop * 6, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+        }
+        ctx.restore();
     }
 
     draw(ctx) {

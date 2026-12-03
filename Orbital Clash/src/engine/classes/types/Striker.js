@@ -41,7 +41,7 @@ export class Striker extends FighterBase {
     update(dt, opponent) {
         this.animTime += dt;
         super.update(dt, opponent);
-        this.trackChargeUpSfx();
+        this.trackChargeUpSfx("Striker");
         if (this.isDead) {
             this.bombs = [];
             return;
@@ -120,6 +120,35 @@ export class Striker extends FighterBase {
             throwAway(victim, bomb);
             if (victim.particleSystem) victim.particleSystem.emitImpact(victim.x, victim.y, "#ffb347", 14);
         }
+    }
+
+    // Targeting brackets close in on the airframe and slowly turn, locking on as the
+    // strike reload fills. A pip at the centre brightens to show the lock.
+    paintChargeUp(ctx, t, time) {
+        const size = this.radius + 22 - 10 * t;
+        const arm = 6 + 4 * t;
+        const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(time * 0.8);
+        ctx.strokeStyle = this.color;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.4 + 0.5 * t;
+        ctx.beginPath();
+        for (const [sx, sy] of corners) {
+            const cx = sx * size;
+            const cy = sy * size;
+            ctx.moveTo(cx, cy - sy * arm);
+            ctx.lineTo(cx, cy);
+            ctx.lineTo(cx - sx * arm, cy);
+        }
+        ctx.stroke();
+        ctx.globalAlpha = 0.5 + 0.5 * t;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.5 + 2 * t, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
     }
 
     draw(ctx) {
