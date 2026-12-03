@@ -256,6 +256,11 @@ export default function Arena({ fighters, arenaSize = 800, onFinish }) {
   const zoomRef = useRef(ZOOM_DEFAULT / 100);
   const [speedMultiplier, setSpeedMultiplier] = useState(1);
   const speedMultiplierRef = useRef(1);
+  // Sound effects play at battle speed, so a 3x fight also has 3x-speed audio.
+  useEffect(() => {
+    audioManager.setSfxSpeed(speedMultiplier);
+    return () => audioManager.setSfxSpeed(1);
+  }, [speedMultiplier]);
   const [isPaused, setIsPaused] = useState(false);
   const pausedRef = useRef(false);
   const [timer, setTimer] = useState(300); // 5 minutes

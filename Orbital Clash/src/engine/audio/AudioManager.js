@@ -5,6 +5,23 @@ import { getSettings } from "../settings.js";
 const MUSIC_BUS_GAIN = 0.72;
 const SFX_BUS_GAIN = 0.85;
 
+// Battle speed (1x-3x) applies to every sound effect. Effects are authored in battle
+// seconds, so pitch and tempo both rise with the speed, like a tape played fast.
+let sfxSpeed = 1;
+const sfxSeconds = seconds => seconds / sfxSpeed;
+// Capped below the audible Nyquist range so sped-up highs don't alias into harsh noise.
+const sfxHz = hz => Math.min(hz * sfxSpeed, 18000);
+// Music is scheduled in real time, so its notes are built at normal speed.
+function atSfxSpeed(speed, fn) {
+  const previous = sfxSpeed;
+  sfxSpeed = speed;
+  try {
+    return fn();
+  } finally {
+    sfxSpeed = previous;
+  }
+}
+
 const noiseBufferCache = new WeakMap();
 
 function getSharedNoiseBuffer(ctx) {
@@ -19,22 +36,25 @@ function getSharedNoiseBuffer(ctx) {
 }
 
 function playTone(ctx, dest, freq, time, duration, opts = {}) {
-  const { type = "sine", gain = 0.2, attack = 0.01, release = 0.1, detune = 0, lowpass = null } = opts;
+  const { type = "sine", gain = 0.2, attack: attackBase = 0.01, release: releaseBase = 0.1, detune = 0, lowpass = null } = opts;
+  const attack = sfxSeconds(attackBase);
+  const release = sfxSeconds(releaseBase);
+  const length = sfxSeconds(duration);
   const osc = ctx.createOscillator();
   osc.type = type;
-  osc.frequency.setValueAtTime(freq, time);
+  osc.frequency.setValueAtTime(sfxHz(freq), time);
   if (detune) osc.detune.setValueAtTime(detune, time);
 
   const env = ctx.createGain();
   env.gain.setValueAtTime(0.0001, time);
   env.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0001), time + attack);
-  env.gain.exponentialRampToValueAtTime(0.0001, time + duration + release);
+  env.gain.exponentialRampToValueAtTime(0.0001, time + length + release);
 
   let outputNode = osc;
   if (lowpass) {
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.setValueAtTime(lowpass, time);
+    filter.frequency.setValueAtTime(sfxHz(lowpass), time);
     osc.connect(filter);
     outputNode = filter;
   }
@@ -42,48 +62,51 @@ function playTone(ctx, dest, freq, time, duration, opts = {}) {
   env.connect(dest);
 
   osc.start(time);
-  osc.stop(time + duration + release + 0.05);
+  osc.stop(time + length + release + 0.05);
 }
 
 function playThump(ctx, dest, time, freq, duration, opts = {}) {
   const { gain = 0.3, pitchDrop = 0.35 } = opts;
+  const length = sfxSeconds(duration);
+  const startFreq = sfxHz(freq);
   const osc = ctx.createOscillator();
   osc.type = "sine";
-  osc.frequency.setValueAtTime(freq, time);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(freq * pitchDrop, 20), time + duration);
+  osc.frequency.setValueAtTime(startFreq, time);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(startFreq * pitchDrop, 20), time + length);
 
   const env = ctx.createGain();
   env.gain.setValueAtTime(Math.max(gain, 0.0001), time);
-  env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+  env.gain.exponentialRampToValueAtTime(0.0001, time + length);
 
   osc.connect(env);
   env.connect(dest);
   osc.start(time);
-  osc.stop(time + duration + 0.05);
+  osc.stop(time + length + 0.05);
 }
 
 function playNoiseBurst(ctx, dest, time, duration, opts = {}) {
   const { filterType = "lowpass", filterFreq = 2000, gain = 0.2, sweepTo = null, q = 1 } = opts;
+  const length = sfxSeconds(duration);
   const source = ctx.createBufferSource();
   source.buffer = getSharedNoiseBuffer(ctx);
 
   const filter = ctx.createBiquadFilter();
   filter.type = filterType;
-  filter.frequency.setValueAtTime(filterFreq, time);
+  filter.frequency.setValueAtTime(sfxHz(filterFreq), time);
   filter.Q.value = q;
-  if (sweepTo) filter.frequency.exponentialRampToValueAtTime(sweepTo, time + duration);
+  if (sweepTo) filter.frequency.exponentialRampToValueAtTime(sfxHz(sweepTo), time + length);
 
   const env = ctx.createGain();
   env.gain.setValueAtTime(0.0001, time);
-  env.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0001), time + Math.min(0.01, duration / 4));
-  env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+  env.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0001), time + Math.min(0.01, length / 4));
+  env.gain.exponentialRampToValueAtTime(0.0001, time + length);
 
   source.connect(filter);
   filter.connect(env);
   env.connect(dest);
 
   source.start(time);
-  source.stop(time + duration + 0.05);
+  source.stop(time + length + 0.05);
 }
 
 // A short metallic "shing": a bright noise sweep plus a detuned tone pair. This is
@@ -121,20 +144,21 @@ function playZap(ctx, dest, time, opts = {}) {
 // A tone that glides from `from` to `to` Hz: bubbles, digital pulses and whooshes.
 function playSweep(ctx, dest, time, opts = {}) {
   const { type = "sine", from = 400, to = 800, duration = 0.1, gain = 0.2 } = opts;
+  const length = sfxSeconds(duration);
   const osc = ctx.createOscillator();
   osc.type = type;
-  osc.frequency.setValueAtTime(from, time);
-  osc.frequency.exponentialRampToValueAtTime(to, time + duration);
+  osc.frequency.setValueAtTime(sfxHz(from), time);
+  osc.frequency.exponentialRampToValueAtTime(sfxHz(to), time + length);
 
   const env = ctx.createGain();
   env.gain.setValueAtTime(0.0001, time);
-  env.gain.exponentialRampToValueAtTime(gain, time + Math.min(0.01, duration / 4));
-  env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+  env.gain.exponentialRampToValueAtTime(gain, time + Math.min(0.01, length / 4));
+  env.gain.exponentialRampToValueAtTime(0.0001, time + length);
 
   osc.connect(env);
   env.connect(dest);
   osc.start(time);
-  osc.stop(time + duration + 0.05);
+  osc.stop(time + length + 0.05);
 }
 
 // A deep, round explosion with a bright crack on top.
@@ -148,57 +172,59 @@ function playExplosion(ctx, dest, time, opts = {}) {
 // A rising "charge" whoosh, used for beams and big wind-ups.
 function playChargeUp(ctx, dest, time, opts = {}) {
   const { gain = 0.22, from = 180, to = 1400, duration = 0.5, type = "sawtooth" } = opts;
+  const length = sfxSeconds(duration);
   const osc = ctx.createOscillator();
   osc.type = type;
-  osc.frequency.setValueAtTime(from, time);
-  osc.frequency.exponentialRampToValueAtTime(to, time + duration);
+  osc.frequency.setValueAtTime(sfxHz(from), time);
+  osc.frequency.exponentialRampToValueAtTime(sfxHz(to), time + length);
   const filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
-  filter.frequency.setValueAtTime(600, time);
-  filter.frequency.exponentialRampToValueAtTime(4000, time + duration);
+  filter.frequency.setValueAtTime(sfxHz(600), time);
+  filter.frequency.exponentialRampToValueAtTime(sfxHz(4000), time + length);
   const env = ctx.createGain();
   env.gain.setValueAtTime(0.0001, time);
-  env.gain.exponentialRampToValueAtTime(gain, time + duration * 0.8);
-  env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+  env.gain.exponentialRampToValueAtTime(gain, time + length * 0.8);
+  env.gain.exponentialRampToValueAtTime(0.0001, time + length);
   osc.connect(filter); filter.connect(env); env.connect(dest);
-  osc.start(time); osc.stop(time + duration + 0.05);
+  osc.start(time); osc.stop(time + length + 0.05);
 }
 
 // A layered solar charge: a slow rising saw hum + a detuned second voice (beating)
 // + a shimmering high sparkle, so the wind-up feels like charging sunlight.
 function playSolarCharge(ctx, dest, time, opts = {}) {
   const { gain = 0.26, duration = 2 } = opts;
+  const length = sfxSeconds(duration);
 
   // Main rising hum (root).
   const hum = ctx.createOscillator();
   hum.type = "sawtooth";
-  hum.frequency.setValueAtTime(110, time);
-  hum.frequency.exponentialRampToValueAtTime(880, time + duration);
+  hum.frequency.setValueAtTime(sfxHz(110), time);
+  hum.frequency.exponentialRampToValueAtTime(sfxHz(880), time + length);
 
   // Slightly detuned twin creates a tense beating throb that speeds up naturally.
   const twin = ctx.createOscillator();
   twin.type = "sawtooth";
-  twin.frequency.setValueAtTime(115, time);
-  twin.frequency.exponentialRampToValueAtTime(900, time + duration);
+  twin.frequency.setValueAtTime(sfxHz(115), time);
+  twin.frequency.exponentialRampToValueAtTime(sfxHz(900), time + length);
 
   const filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
-  filter.frequency.setValueAtTime(500, time);
-  filter.frequency.exponentialRampToValueAtTime(5200, time + duration);
+  filter.frequency.setValueAtTime(sfxHz(500), time);
+  filter.frequency.exponentialRampToValueAtTime(sfxHz(5200), time + length);
   filter.Q.value = 4;
 
   // Volume swells as the charge builds, peaking just before release.
   const env = ctx.createGain();
   env.gain.setValueAtTime(0.0001, time);
-  env.gain.exponentialRampToValueAtTime(gain * 0.5, time + duration * 0.35);
-  env.gain.exponentialRampToValueAtTime(gain, time + duration * 0.92);
+  env.gain.exponentialRampToValueAtTime(gain * 0.5, time + length * 0.35);
+  env.gain.exponentialRampToValueAtTime(gain, time + length * 0.92);
 
   hum.connect(filter); twin.connect(filter); filter.connect(env); env.connect(dest);
   hum.start(time); twin.start(time);
-  hum.stop(time + duration + 0.05); twin.stop(time + duration + 0.05);
+  hum.stop(time + length + 0.05); twin.stop(time + length + 0.05);
 
   // Rising sparkle: a bright triangle arrow that climbs into a high whine.
-  playTone(ctx, dest, 1320, time + duration * 0.25, duration * 0.75, {
+  playTone(ctx, dest, 1320, time + sfxSeconds(duration * 0.25), duration * 0.75, {
     type: "triangle", gain: gain * 0.25, attack: duration * 0.3, release: duration * 0.2
   });
 
@@ -217,13 +243,13 @@ function playSolarBeamFire(ctx, dest, time, opts = {}) {
   playNoiseBurst(ctx, dest, time, 0.4, { filterType: "lowpass", filterFreq: 2400, sweepTo: 200, gain: gain * 0.55 });
   const osc = ctx.createOscillator();
   osc.type = "sawtooth";
-  osc.frequency.setValueAtTime(1200, time);
-  osc.frequency.exponentialRampToValueAtTime(180, time + 0.45);
+  osc.frequency.setValueAtTime(sfxHz(1200), time);
+  osc.frequency.exponentialRampToValueAtTime(sfxHz(180), time + sfxSeconds(0.45));
   const env = ctx.createGain();
   env.gain.setValueAtTime(gain * 0.4, time);
-  env.gain.exponentialRampToValueAtTime(0.0001, time + 0.5);
+  env.gain.exponentialRampToValueAtTime(0.0001, time + sfxSeconds(0.5));
   osc.connect(env); env.connect(dest);
-  osc.start(time); osc.stop(time + 0.55);
+  osc.start(time); osc.stop(time + sfxSeconds(0.55));
 }
 
 // The beam connecting: a sizzling solar burn - a bright crack, a searing
@@ -239,13 +265,13 @@ function playSolarBeamHit(ctx, dest, time, opts = {}) {
   // Descending stinger that marks the burn landing.
   const osc = ctx.createOscillator();
   osc.type = "triangle";
-  osc.frequency.setValueAtTime(1800, time);
-  osc.frequency.exponentialRampToValueAtTime(600, time + 0.18);
+  osc.frequency.setValueAtTime(sfxHz(1800), time);
+  osc.frequency.exponentialRampToValueAtTime(sfxHz(600), time + sfxSeconds(0.18));
   const env = ctx.createGain();
   env.gain.setValueAtTime(gain * 0.35, time);
-  env.gain.exponentialRampToValueAtTime(0.0001, time + 0.22);
+  env.gain.exponentialRampToValueAtTime(0.0001, time + sfxSeconds(0.22));
   osc.connect(env); env.connect(dest);
-  osc.start(time); osc.stop(time + 0.26);
+  osc.start(time); osc.stop(time + sfxSeconds(0.26));
 }
 
 // --- Black Hole voice ------------------------------------------------------
@@ -258,15 +284,15 @@ function playBlackHoleLaunch(ctx, dest, time, opts = {}) {
   const { gain = 0.3 } = opts;
   const osc = ctx.createOscillator();
   osc.type = "sine";
-  osc.frequency.setValueAtTime(90, time);
-  osc.frequency.exponentialRampToValueAtTime(340, time + 0.22);
-  osc.frequency.exponentialRampToValueAtTime(120, time + 0.5);
+  osc.frequency.setValueAtTime(sfxHz(90), time);
+  osc.frequency.exponentialRampToValueAtTime(sfxHz(340), time + sfxSeconds(0.22));
+  osc.frequency.exponentialRampToValueAtTime(sfxHz(120), time + sfxSeconds(0.5));
   const env = ctx.createGain();
   env.gain.setValueAtTime(0.0001, time);
-  env.gain.exponentialRampToValueAtTime(gain, time + 0.05);
-  env.gain.exponentialRampToValueAtTime(0.0001, time + 0.55);
+  env.gain.exponentialRampToValueAtTime(gain, time + sfxSeconds(0.05));
+  env.gain.exponentialRampToValueAtTime(0.0001, time + sfxSeconds(0.55));
   osc.connect(env); env.connect(dest);
-  osc.start(time); osc.stop(time + 0.6);
+  osc.start(time); osc.stop(time + sfxSeconds(0.6));
 
   // The suction air being displaced around it.
   playNoiseBurst(ctx, dest, time, 0.5, {
@@ -285,13 +311,13 @@ function playBlackHoleOpen(ctx, dest, time, opts = {}) {
   // Inverted "schlorp" tone: it bends downward as space is devoured.
   const osc = ctx.createOscillator();
   osc.type = "triangle";
-  osc.frequency.setValueAtTime(1800, time);
-  osc.frequency.exponentialRampToValueAtTime(80, time + 0.5);
+  osc.frequency.setValueAtTime(sfxHz(1800), time);
+  osc.frequency.exponentialRampToValueAtTime(sfxHz(80), time + sfxSeconds(0.5));
   const env = ctx.createGain();
   env.gain.setValueAtTime(gain * 0.45, time);
-  env.gain.exponentialRampToValueAtTime(0.0001, time + 0.55);
+  env.gain.exponentialRampToValueAtTime(0.0001, time + sfxSeconds(0.55));
   osc.connect(env); env.connect(dest);
-  osc.start(time); osc.stop(time + 0.6);
+  osc.start(time); osc.stop(time + sfxSeconds(0.6));
   // A glassy ring so opening the hole is unmistakable.
   playTone(ctx, dest, 1180, time, 0.4, { type: "sine", gain: gain * 0.22, attack: 0.004, release: 0.4 });
 }
@@ -317,10 +343,10 @@ function playBlackHoleLoop(ctx, dest, opts = {}) {
   [42, 45].forEach(freq => {
     const osc = ctx.createOscillator();
     osc.type = "sawtooth";
-    osc.frequency.value = freq;
+    osc.frequency.value = sfxHz(freq);
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.value = 220;
+    filter.frequency.value = sfxHz(220);
     const env = ctx.createGain();
     env.gain.value = gain * 0.7;
     osc.connect(filter); filter.connect(env); env.connect(dest);
@@ -334,7 +360,7 @@ function playBlackHoleLoop(ctx, dest, opts = {}) {
   noise.loop = true;
   const band = ctx.createBiquadFilter();
   band.type = "bandpass";
-  band.frequency.value = 700;
+  band.frequency.value = sfxHz(700);
   band.Q.value = 1.1;
   const noiseEnv = ctx.createGain();
   noiseEnv.gain.value = gain * 0.35;
@@ -349,11 +375,11 @@ function playBlackHoleLoop(ctx, dest, opts = {}) {
         try {
           node.gain.cancelScheduledValues(ctx.currentTime);
           node.gain.setValueAtTime(node.gain.value, ctx.currentTime);
-          node.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.12);
+          node.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + sfxSeconds(0.12));
         } catch { /* ignore */ }
       }
     });
-    sources.forEach(source => { try { source.stop(ctx.currentTime + 0.14); } catch { /* already stopped */ } });
+    sources.forEach(source => { try { source.stop(ctx.currentTime + sfxSeconds(0.14)); } catch { /* already stopped */ } });
   };
 }
 
@@ -387,7 +413,7 @@ function createLoopScheduler(ctx, scheduleBar, barDuration) {
   const tick = () => {
     if (stopped) return;
     while (nextBarTime < ctx.currentTime + lookaheadSeconds) {
-      scheduleBar(nextBarTime, barIndex);
+      atSfxSpeed(1, () => scheduleBar(nextBarTime, barIndex));
       nextBarTime += barDuration;
       barIndex += 1;
     }
@@ -425,6 +451,11 @@ class AudioManager {
     this.lastStatusSfx = {};
     this.battleIntensity = 0;
     this.pausedMusicType = null;
+  }
+
+  // Battle speed (1-3x) also speeds up sound effects so they stay in step with the fight.
+  setSfxSpeed(speed) {
+    sfxSpeed = speed > 0 ? speed : 1;
   }
 
   ensureContext() {
@@ -683,10 +714,10 @@ class AudioManager {
     const now = ctx.currentTime;
     const arpeggio = [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6
     arpeggio.forEach((freq, i) => {
-      playTone(ctx, this.sfxGain, freq, now + i * 0.12, 0.5, { type: "triangle", gain: 0.22, attack: 0.01, release: 0.45 });
+      playTone(ctx, this.sfxGain, freq, now + sfxSeconds(i * 0.12), 0.5, { type: "triangle", gain: 0.22, attack: 0.01, release: 0.45 });
     });
     [1046.5, 1318.51, 1567.98].forEach(freq => {
-      playTone(ctx, this.sfxGain, freq, now + 0.55, 1.1, { type: "triangle", gain: 0.14, attack: 0.02, release: 1.0 });
+      playTone(ctx, this.sfxGain, freq, now + sfxSeconds(0.55), 1.1, { type: "triangle", gain: 0.14, attack: 0.02, release: 1.0 });
     });
   }
 
@@ -733,7 +764,7 @@ class AudioManager {
       case "Ninja":
         // Rope dart: a metal tick followed by a sharp yank.
         playMetalSlice(ctx, this.sfxGain, now, { baseFreq: 3600 * jitter, sweepTo: 8000, gain: 0.18, duration: 0.07 });
-        playNoiseBurst(ctx, this.sfxGain, now + 0.02, 0.12, { filterType: "bandpass", filterFreq: 1200, sweepTo: 500, gain: 0.2 });
+        playNoiseBurst(ctx, this.sfxGain, now + sfxSeconds(0.02), 0.12, { filterType: "bandpass", filterFreq: 1200, sweepTo: 500, gain: 0.2 });
         return;
       case "Gunner":
         // Gunshot: a tight crack with a low body.
@@ -823,7 +854,7 @@ class AudioManager {
       case "Alchemist":
         // Flask lob: a quick swish and a glassy pop.
         playNoiseBurst(ctx, this.sfxGain, now, 0.12, { filterType: "bandpass", filterFreq: 1500, sweepTo: 3200, gain: 0.2, q: 1.8 });
-        playTone(ctx, this.sfxGain, 1800 * jitter, now + 0.06, 0.05, { type: "triangle", gain: 0.12, attack: 0.002, release: 0.04 });
+        playTone(ctx, this.sfxGain, 1800 * jitter, now + sfxSeconds(0.06), 0.05, { type: "triangle", gain: 0.12, attack: 0.002, release: 0.04 });
         return;
       case "Spearman":
         // Spear whoosh with a metallic tick.
@@ -851,9 +882,9 @@ class AudioManager {
     // Heavy landing thump, a crunching ice break, and a glassy shatter ring on top.
     playThump(ctx, this.sfxGain, now, 110, 0.35, { gain: 0.45, pitchDrop: 0.55 });
     playNoiseBurst(ctx, this.sfxGain, now, 0.3, { filterType: "bandpass", filterFreq: 1400, sweepTo: 300, gain: 0.32, q: 1.2 });
-    playNoiseBurst(ctx, this.sfxGain, now + 0.03, 0.12, { filterType: "highpass", filterFreq: 3000, gain: 0.22 });
-    playTone(ctx, this.sfxGain, 2600, now + 0.04, 0.22, { type: "sine", gain: 0.1, attack: 0.002, release: 0.2 });
-    playTone(ctx, this.sfxGain, 1900, now + 0.08, 0.18, { type: "triangle", gain: 0.08, attack: 0.002, release: 0.16 });
+    playNoiseBurst(ctx, this.sfxGain, now + sfxSeconds(0.03), 0.12, { filterType: "highpass", filterFreq: 3000, gain: 0.22 });
+    playTone(ctx, this.sfxGain, 2600, now + sfxSeconds(0.04), 0.22, { type: "sine", gain: 0.1, attack: 0.002, release: 0.2 });
+    playTone(ctx, this.sfxGain, 1900, now + sfxSeconds(0.08), 0.18, { type: "triangle", gain: 0.08, attack: 0.002, release: 0.16 });
   }
 
   playDeathSfx() {
@@ -865,17 +896,17 @@ class AudioManager {
     playExplosion(ctx, this.sfxGain, now, { gain: 0.5, freq: 120 });
     const osc = ctx.createOscillator();
     osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(440, now);
-    osc.frequency.exponentialRampToValueAtTime(70, now + 0.8);
+    osc.frequency.setValueAtTime(sfxHz(440), now);
+    osc.frequency.exponentialRampToValueAtTime(sfxHz(70), now + sfxSeconds(0.8));
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.setValueAtTime(2400, now);
-    filter.frequency.exponentialRampToValueAtTime(300, now + 0.8);
+    filter.frequency.setValueAtTime(sfxHz(2400), now);
+    filter.frequency.exponentialRampToValueAtTime(sfxHz(300), now + sfxSeconds(0.8));
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.28, now);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + sfxSeconds(0.85));
     osc.connect(filter); filter.connect(env); env.connect(this.sfxGain);
-    osc.start(now); osc.stop(now + 0.9);
+    osc.start(now); osc.stop(now + sfxSeconds(0.9));
   }
 
   // Fired when a fighter starts an ability: a short, rising wind-up tick.
@@ -903,12 +934,14 @@ class AudioManager {
     const ctx = this.ensureContext();
     if (!this.statusSfxReady(`rangedCharge:${weapon}`, 0.12)) return;
     const now = ctx.currentTime;
+    // Offsets are authored in battle seconds, so they stretch with battle speed.
+    const at = offset => now + sfxSeconds(offset);
     switch (weapon) {
       case "Gunner":
         // Ratchet ticks that speed up as the spring winds.
         for (let t = 0, gap = 0.22; t < duration - 0.05; t += gap, gap = Math.max(0.06, gap * 0.85)) {
-          playNoiseBurst(ctx, this.sfxGain, now + t, 0.02, { filterType: "highpass", filterFreq: 3000, gain: 0.1 });
-          playTone(ctx, this.sfxGain, 1800, now + t, 0.02, { type: "square", gain: 0.035, attack: 0.001, release: 0.02 });
+          playNoiseBurst(ctx, this.sfxGain, at(t), 0.02, { filterType: "highpass", filterFreq: 3000, gain: 0.1 });
+          playTone(ctx, this.sfxGain, 1800, at(t), 0.02, { type: "square", gain: 0.035, attack: 0.001, release: 0.02 });
         }
         return;
       case "Spearman":
@@ -920,21 +953,21 @@ class AudioManager {
         // A low roar building under scattered crackles.
         playNoiseBurst(ctx, this.sfxGain, now, duration, { filterType: "lowpass", filterFreq: 300, sweepTo: 700, gain: 0.14 });
         for (let t = Math.random() * 0.05; t < duration; t += 0.07 + Math.random() * 0.12) {
-          playNoiseBurst(ctx, this.sfxGain, now + t, 0.03, { filterType: "highpass", filterFreq: 2500, gain: 0.08 });
+          playNoiseBurst(ctx, this.sfxGain, at(t), 0.03, { filterType: "highpass", filterFreq: 2500, gain: 0.08 });
         }
         return;
       case "Alchemist":
         // A brew bubbling up: small upward blips that come faster as it nears.
         for (let t = 0; t < duration; t += 0.16 - 0.1 * (t / duration) + Math.random() * 0.05) {
           const f = 350 + Math.random() * 250;
-          playSweep(ctx, this.sfxGain, now + t, { type: "sine", from: f, to: f * 2, duration: 0.07, gain: 0.07 });
+          playSweep(ctx, this.sfxGain, at(t), { type: "sine", from: f, to: f * 2, duration: 0.07, gain: 0.07 });
         }
         return;
       case "Gambler":
         // Coins chinking as they flip: paired bright tings.
         for (let t = 0.05; t < duration; t += 0.35 + Math.random() * 0.15) {
-          playTone(ctx, this.sfxGain, 2637, now + t, 0.25, { type: "sine", gain: 0.07, attack: 0.001, release: 0.4 });
-          playTone(ctx, this.sfxGain, 3951, now + t, 0.2, { type: "sine", gain: 0.04, attack: 0.001, release: 0.35 });
+          playTone(ctx, this.sfxGain, 2637, at(t), 0.25, { type: "sine", gain: 0.07, attack: 0.001, release: 0.4 });
+          playTone(ctx, this.sfxGain, 3951, at(t), 0.2, { type: "sine", gain: 0.04, attack: 0.001, release: 0.35 });
         }
         return;
       case "Ninja":
@@ -1033,7 +1066,7 @@ class AudioManager {
     if (!this.statusSfxReady("stun")) return;
     const now = ctx.currentTime;
     playZap(ctx, this.sfxGain, now, { gain: 0.3, freq: 1800 });
-    playZap(ctx, this.sfxGain, now + 0.07, { gain: 0.22, freq: 1200 });
+    playZap(ctx, this.sfxGain, now + sfxSeconds(0.07), { gain: 0.22, freq: 1200 });
   }
 
   // Freeze: a cluster of bright, glassy tinkles with a brief frost tick.
@@ -1042,7 +1075,7 @@ class AudioManager {
     if (!this.statusSfxReady("freeze")) return;
     const now = ctx.currentTime;
     [2637, 3136, 3951, 4699].forEach((freq, i) => {
-      playTone(ctx, this.sfxGain, freq, now + i * 0.03 + Math.random() * 0.01, 0.12, { type: "sine", gain: 0.12, attack: 0.001, release: 0.25 });
+      playTone(ctx, this.sfxGain, freq, now + sfxSeconds(i * 0.03 + Math.random() * 0.01), 0.12, { type: "sine", gain: 0.12, attack: 0.001, release: 0.25 });
     });
     playNoiseBurst(ctx, this.sfxGain, now, 0.06, { filterType: "highpass", filterFreq: 6000, gain: 0.12 });
   }
@@ -1053,7 +1086,7 @@ class AudioManager {
     if (!this.statusSfxReady("burn")) return;
     const now = ctx.currentTime;
     for (let i = 0; i < 9; i++) {
-      playNoiseBurst(ctx, this.sfxGain, now + Math.random() * 0.35, 0.025 + Math.random() * 0.03, {
+      playNoiseBurst(ctx, this.sfxGain, now + sfxSeconds(Math.random() * 0.35), 0.025 + Math.random() * 0.03, {
         filterType: "highpass", filterFreq: 2500 + Math.random() * 3000, gain: 0.14
       });
     }
@@ -1065,7 +1098,7 @@ class AudioManager {
     if (!this.statusSfxReady("poison")) return;
     const now = ctx.currentTime;
     for (let i = 0; i < 4; i++) {
-      playSweep(ctx, this.sfxGain, now + i * 0.09 + Math.random() * 0.03, {
+      playSweep(ctx, this.sfxGain, now + sfxSeconds(i * 0.09 + Math.random() * 0.03), {
         type: "sine", from: 260 + Math.random() * 80, to: 520 + Math.random() * 120, duration: 0.07, gain: 0.2
       });
     }
@@ -1077,7 +1110,7 @@ class AudioManager {
     if (!this.statusSfxReady("percent")) return;
     const now = ctx.currentTime;
     playSweep(ctx, this.sfxGain, now, { type: "square", from: 1400, to: 300, duration: 0.12, gain: 0.12 });
-    playSweep(ctx, this.sfxGain, now + 0.16, { type: "square", from: 1400, to: 300, duration: 0.12, gain: 0.12 });
+    playSweep(ctx, this.sfxGain, now + sfxSeconds(0.16), { type: "square", from: 1400, to: 300, duration: 0.12, gain: 0.12 });
   }
 
   // Healing: a rising three-note bell chime.
@@ -1086,7 +1119,7 @@ class AudioManager {
     if (!this.statusSfxReady("heal")) return;
     const now = ctx.currentTime;
     [1046.5, 1318.5, 1568].forEach((freq, i) => {
-      playTone(ctx, this.sfxGain, freq, now + i * 0.07, 0.35, { type: "sine", gain: 0.16, attack: 0.003, release: 0.5 });
+      playTone(ctx, this.sfxGain, freq, now + sfxSeconds(i * 0.07), 0.35, { type: "sine", gain: 0.16, attack: 0.003, release: 0.5 });
     });
   }
 
@@ -1105,7 +1138,7 @@ class AudioManager {
     if (!this.statusSfxReady("invisible")) return;
     const now = ctx.currentTime;
     playSweep(ctx, this.sfxGain, now, { type: "sine", from: 1400, to: 2800, duration: 0.7, gain: 0.12 });
-    playSweep(ctx, this.sfxGain, now + 0.04, { type: "triangle", from: 2100, to: 3400, duration: 0.6, gain: 0.06 });
+    playSweep(ctx, this.sfxGain, now + sfxSeconds(0.04), { type: "triangle", from: 2100, to: 3400, duration: 0.6, gain: 0.06 });
     playNoiseBurst(ctx, this.sfxGain, now, 0.6, { filterType: "highpass", filterFreq: 5000, sweepTo: 9000, gain: 0.05, q: 0.8 });
   }
 
