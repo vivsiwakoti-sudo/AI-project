@@ -3,7 +3,7 @@ import { DamageSystem } from "../../systems/DamageSystem.js";
 
 const LASER_HALF_WIDTH = 4;
 const LASER_FIXED_SECONDS = 5;
-const LASER_FADE_SECONDS = 0.5;
+const LASER_FADE_SECONDS = 0.625;
 const TOUCH_DAMAGE = 3;
 const TICK_DAMAGE = 3;
 const TICK_SECONDS = 0.5;
