@@ -1,4 +1,4 @@
-import { ROUND_LABELS } from "./tournament.js";
+import { roundLabelFor } from "./tournament.js";
 
 // The most recent bout a fighter took part in, across regular battles and
 // tournament matches. Both logs are stored newest-first, so the first hit in each
@@ -39,18 +39,26 @@ function latestBattle(name, battles) {
 function latestTournamentMatch(name, tournaments) {
   for (const tournament of tournaments) {
     // Matches are stored in play order, so the last one is the fighter's latest.
+    // In 2v2 a match names teams, so a fighter is matched through their team's members.
     const match = [...(tournament.matches || [])]
       .reverse()
-      .find(m => m.first === name || m.second === name);
+      .find(m => membersOf(tournament, m.first).includes(name) || membersOf(tournament, m.second).includes(name));
     if (!match) continue;
+    const firstSide = membersOf(tournament, match.first);
+    const onFirstSide = firstSide.includes(name);
     return {
       kind: "tournament",
       at: tournament.completedAt ?? 0,
-      allies: [],
-      rivals: [match.first === name ? match.second : match.first],
-      round: ROUND_LABELS[match.round] ?? match.round,
+      allies: (onFirstSide ? firstSide : membersOf(tournament, match.second)).filter(n => n !== name),
+      rivals: onFirstSide ? membersOf(tournament, match.second) : firstSide,
+      round: roundLabelFor(tournament, match.round),
       durationSeconds: match.durationSeconds
     };
   }
   return null;
+}
+
+// A 2v2 team's members, or the entrant itself for a 1v1 class.
+function membersOf(tournament, entrant) {
+  return tournament.teams?.[entrant] ?? [entrant];
 }

@@ -8,6 +8,7 @@ import TournamentScreen from "./components/TournamentScreen";
 import ChampionScreen from "./components/ChampionScreen";
 import ScreenTransition from "./components/ScreenTransition";
 import PredictionModal from "./components/PredictionModal";
+import TournamentSetupModal from "./components/TournamentSetupModal";
 
 import EnemyFormsModal from "./components/EnemyFormsModal";
 import { hasTestableFighter } from "./engine/testForms";
@@ -26,6 +27,8 @@ import {
 } from "./engine/predictions";
 import {
   buildTournamentBracket,
+  buildTwoVersusTwoBracket,
+  teamNameFor,
   loadTournamentStats,
   loadActiveTournament,
   hasResumableTournament,
@@ -51,6 +54,8 @@ function App() {
   // A prediction is asked for before a battle starts or a new bracket is built.
   // `onConfirm` receives the guesses and carries on with the start it was waiting on.
   const [pendingPrediction, setPendingPrediction] = useState(null);
+  // Asked before a new tournament's format (1v1 or 2v2) is chosen. `arenaSize` is carried through to the bracket.
+  const [tournamentSetup, setTournamentSetup] = useState(null);
 
   const [pendingEnemyForms, setPendingEnemyForms] = useState(null);
 
@@ -80,14 +85,20 @@ function App() {
     setScreen("tournament");
   };
 
-  // A new bracket is only built once its winner has been predicted, so the
-  // prediction is stored against the bracket's own id.
-  const beginNewTournament = arenaSize => {
+  // A new tournament first asks for its format. Only after that is its winner
+  // predicted, and only then is the bracket built, so the prediction is stored
+  // against the bracket's own id.
+  const beginNewTournament = arenaSize => setTournamentSetup({ arenaSize });
+
+  const beginTournamentPrediction = ({ mode, pairs, arenaSize }) => {
+    const is2v2 = mode === "2v2";
+    const buildBracket = () => (is2v2 ? buildTwoVersusTwoBracket({ arenaSize, pairs }) : buildTournamentBracket({ arenaSize }));
+    setTournamentSetup(null);
     setPendingPrediction({
       kind: "tournament",
-      fighters: ALL_FIGHTERS,
+      fighters: is2v2 ? pairs.map(([first, second]) => ({ name: teamNameFor(first, second), color: FIGHTER_CLASSES[first].color })) : ALL_FIGHTERS,
       onConfirm: guesses => {
-        const next = buildTournamentBracket({ arenaSize });
+        const next = buildBracket();
         addPrediction({ kind: "tournament", tournamentId: next.id, guesses });
         setPendingPrediction(null);
         enterTournament(next);
@@ -95,7 +106,7 @@ function App() {
       onSkip: () => {
         skipPrediction("tournament");
         setPendingPrediction(null);
-        enterTournament(buildTournamentBracket({ arenaSize }));
+        enterTournament(buildBracket());
       }
     });
   };
@@ -136,7 +147,7 @@ function App() {
   // so the transition wrapper can keep showing the old one for the length of its
   // exit animation. `screen` still drives it exactly as before.
   const screens = {
-    menu: <Menu intro={rosterIntro} shortcutsEnabled={screen === "menu" && !showTitle && !showSettings && !pendingPrediction && !pendingEnemyForms} onStart={(f, size, teamPlan) => {
+    menu: <Menu intro={rosterIntro} shortcutsEnabled={screen === "menu" && !showTitle && !showSettings && !pendingPrediction && !tournamentSetup && !pendingEnemyForms} onStart={(f, size, teamPlan) => {
       // The battle format is chosen in the roster dock now, so the plan arrives
       // with the selection instead of being asked for in a modal after the prediction.
       const startBattle = (plan, testForms) => {
@@ -278,6 +289,12 @@ function App() {
               a fresh mount and its entrance animation always plays from the start;
               the transition wrapper itself stays mounted (see ScreenTransition). */}
           <ScreenTransition screenKey={screen} render={key => <div className={`app-screen app-screen-${key}`} key={key}>{screens[key]}</div>} />
+          {tournamentSetup && (
+            <TournamentSetupModal
+              onChoose={choice => beginTournamentPrediction({ ...choice, arenaSize: tournamentSetup.arenaSize })}
+              onCancel={() => setTournamentSetup(null)}
+            />
+          )}
           {pendingPrediction && (
             <PredictionModal
               kind={pendingPrediction.kind}

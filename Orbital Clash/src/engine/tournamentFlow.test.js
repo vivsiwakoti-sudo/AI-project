@@ -58,7 +58,12 @@ const {
   tournamentProgress,
   tournamentFormat,
   tournamentFromHistory,
-  ROUND_ORDER
+  ROUND_ORDER,
+  buildTwoVersusTwoBracket,
+  completeTeamPairs,
+  roundOrderFor,
+  teamNameFor,
+  tournamentTotalMatches
 } = await import('./tournament.js');
 
 // Deterministic RNG so the bracket shape assertions are repeatable.
@@ -658,3 +663,69 @@ test('a bout is built on the tournament arena size it is given', () => {
     bout.destroy();
   }
 });
+
+test('a 2v2 bracket pairs all 32 classes into 16 teams with eight opening matches', () => {
+  const tournament = buildTwoVersusTwoBracket({ random: seeded(5), timestamp: 5 });
+  assert.equal(tournament.mode, '2v2');
+  assert.deepEqual(roundOrderFor(tournament), ['preliminary', 'quarterfinal', 'semifinal', 'thirdplace', 'final']);
+  assert.equal(tournament.participants.length, 16);
+  assert.equal(tournament.rounds.preliminary.matches.length, 8);
+  const classes = tournament.participants.flatMap(name => tournament.teams[name]);
+  assert.deepEqual([...classes].sort(), [...tournamentRoster()].sort(), 'every class is on exactly one team');
+  assert.deepEqual(validateTournament(tournament), []);
+
+  const manual = tournamentRoster().slice(0, 32).reverse();
+  const pairs = [];
+  for (let i = 0; i < manual.length; i += 2) pairs.push([manual[i], manual[i + 1]]);
+  const named = buildTwoVersusTwoBracket({ pairs, timestamp: 6 });
+  assert.equal(named.teams[teamNameFor(pairs[0][0], pairs[0][1])].join(','), pairs[0].join(','));
+
+  const repeated = pairs.map(pair => pair.slice());
+  repeated[1][0] = repeated[0][0];
+  assert.throws(() => buildTwoVersusTwoBracket({ pairs: repeated, timestamp: 7 }), /more than one team/);
+});
+
+test('a partial team pick keeps its pairs and auto-pairs the leftover classes once each', () => {
+  const roster = tournamentRoster();
+  const picked = [[roster[0], roster[5]], [roster[9], roster[2]]];
+  const teams = completeTeamPairs(picked, seeded(3));
+  assert.equal(teams.length, 16);
+  assert.deepEqual(teams.slice(0, 2), picked);
+  assert.deepEqual(teams.flat().sort(), [...roster].sort());
+});
+
+test('a 2v2 tournament plays to a champion team, survives a reload, and credits every member', () => {
+  store.clear();
+  let tournament = buildTwoVersusTwoBracket({ random: seeded(9), timestamp: 9 });
+  let reloaded = false;
+  let match;
+  while ((match = nextPendingMatch(tournament))) {
+    const result = runTournamentMatch(match.first, match.second, { teams: tournament.teams });
+    assert.equal(result.error, null, `${match.first} vs ${match.second}: ${result.error}`);
+    tournament = applyMatchResult(tournament, match, result).tournament;
+    saveActiveTournament(tournament);
+    if (!reloaded && tournament.status !== 'complete') {
+      const restored = loadActiveTournament();
+      assert.equal(restored.mode, '2v2');
+      assert.deepEqual(restored.teams, tournament.teams);
+      assert.equal(restored.rounds.round16, undefined);
+      tournament = restored;
+      reloaded = true;
+    }
+  }
+  assert.ok(reloaded);
+  assert.equal(tournament.status, 'complete');
+  assert.ok(tournament.teams[tournament.champion], 'the champion is a team');
+  assert.deepEqual(validateTournament(tournament, { requireComplete: true }), []);
+  assert.equal(resolvedMatches(tournament).length, tournamentTotalMatches(tournament));
+
+  recordTournamentResult(tournament, { timestamp: 9 });
+  const stats = loadTournamentStats();
+  for (const name of tournament.teams[tournament.champion]) {
+    assert.equal(stats.classes[name].championships, 1, `${name} is credited with the title`);
+  }
+  const [entry] = loadTournamentHistory();
+  assert.equal(entry.mode, '2v2');
+  assert.equal(tournamentFromHistory(entry).mode, '2v2');
+});
+

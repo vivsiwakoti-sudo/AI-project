@@ -1,9 +1,5 @@
 import { useEffect } from "react";
-import { FIGHTER_CLASSES } from "../engine/fighterDefinitions";
-
-function classColor(name) {
-  return FIGHTER_CLASSES[name]?.color || "#8fa6bd";
-}
+import { colorForEntrant } from "../engine/tournament";
 
 function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return "—";
@@ -11,9 +7,9 @@ function formatTime(seconds) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
-function FighterColumn({ combatant }) {
+function FighterColumn({ combatant, tournament }) {
   const { name, isWinner, stats } = combatant;
-  const color = classColor(name);
+  const color = colorForEntrant(tournament, name);
   const healthPercent = stats && stats.maxHealth > 0 ? Math.min(100, (stats.health / stats.maxHealth) * 100) : 0;
   return (
     <div className={`match-details-fighter ${isWinner ? "match-details-fighter-winner" : ""}`} style={{ "--fighter-color": color }}>
@@ -44,7 +40,7 @@ function FighterColumn({ combatant }) {
 // The details of one decided match, opened by right-clicking it in the bracket.
 // `details` is the engine's `matchDetails(...)` result, so this only formats what
 // the tournament actually recorded.
-export default function MatchDetails({ details, onClose }) {
+export default function MatchDetails({ details, tournament, onClose }) {
   useEffect(() => {
     const onKey = event => { if (event.key === "Escape") onClose?.(); };
     window.addEventListener("keydown", onKey);
@@ -72,9 +68,9 @@ export default function MatchDetails({ details, onClose }) {
         </header>
 
         <h3 className="match-details-title">
-          <b style={{ color: classColor(details.winner) }}>{details.winner}</b>
+          <b style={{ color: colorForEntrant(tournament, details.winner) }}>{details.winner}</b>
           <em>def.</em>
-          <span style={{ color: classColor(details.loser) }}>{details.loser}</span>
+          <span style={{ color: colorForEntrant(tournament, details.loser) }}>{details.loser}</span>
         </h3>
 
         <div className="match-details-summary">
@@ -88,7 +84,7 @@ export default function MatchDetails({ details, onClose }) {
         )}
 
         <div className="match-details-fighters">
-          {details.combatants.map(combatant => <FighterColumn key={combatant.name} combatant={combatant} />)}
+          {details.combatants.map(combatant => <FighterColumn key={combatant.name} combatant={combatant} tournament={tournament} />)}
         </div>
 
         {!details.hasStats && (

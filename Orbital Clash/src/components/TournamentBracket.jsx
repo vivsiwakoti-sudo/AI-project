@@ -1,9 +1,14 @@
 import { FIGHTER_CLASSES } from "../engine/fighterDefinitions";
-import { ROUND_COLORS, ROUND_ORDER, roundDefinitionsFor, tournamentFormat } from "../engine/tournament";
+import { ROUND_COLORS, colorForEntrant, roundDefinitionsFor, roundOrderFor, tournamentFormat } from "../engine/tournament";
 
 // Colour lookup so a bracket slot reads the same as the class card it came from.
+// A 2v2 team takes its first member's colour.
 function classColor(name) {
   return FIGHTER_CLASSES[name]?.color || "#8fa6bd";
+}
+
+function entrantColor(tournament, name) {
+  return colorForEntrant(tournament, name) || "#8fa6bd";
 }
 
 // Names past this length, or with more than one word, need extra room so they
@@ -15,7 +20,7 @@ export function isLongFighterName(name) {
 // One bracket slot: the class, its colour chip, and its state. A slot is one of
 // "upcoming", "current", "winner", "eliminated" or "bye" - never a mix - so the
 // styling stays predictable and a screen reader hears one clear state.
-function Slot({ name, state, isWinner, isLoser, isChampion, onClick }) {
+function Slot({ name, color, state, isWinner, isLoser, isChampion, onClick }) {
   if (!name) {
     return <div className="tb-slot tb-slot-empty"><span className="tb-slot-name">—</span></div>;
   }
@@ -31,7 +36,7 @@ function Slot({ name, state, isWinner, isLoser, isChampion, onClick }) {
     <button
       type="button"
       className={classes}
-      style={{ "--slot-color": classColor(name) }}
+      style={{ "--slot-color": color }}
       onClick={onClick}
       title={name}
     >
@@ -46,7 +51,7 @@ function Slot({ name, state, isWinner, isLoser, isChampion, onClick }) {
 
 // A single match card. `match` is the engine's own match object, so this view
 // never invents state - it only renders what the bracket already decided.
-function MatchCard({ match, currentMatchId, champion, onSelectFighter, onInspectMatch }) {
+function MatchCard({ tournament, match, currentMatchId, champion, onSelectFighter, onInspectMatch }) {
   const isCurrent = match.id === currentMatchId && match.status !== "resolved";
   const resolved = match.status === "resolved";
   const errored = match.status === "error";
@@ -78,6 +83,7 @@ function MatchCard({ match, currentMatchId, champion, onSelectFighter, onInspect
       <div className="tb-match-body">
         <Slot
           name={match.first}
+          color={entrantColor(tournament, match.first)}
           state={slotState(match.first)}
           isWinner={resolved && match.winner === match.first}
           isLoser={resolved && match.loser === match.first}
@@ -87,6 +93,7 @@ function MatchCard({ match, currentMatchId, champion, onSelectFighter, onInspect
         <div className="tb-match-vs" aria-hidden="true">VS</div>
         <Slot
           name={match.second}
+          color={entrantColor(tournament, match.second)}
           state={slotState(match.second)}
           isWinner={resolved && match.winner === match.second}
           isLoser={resolved && match.loser === match.second}
@@ -97,7 +104,7 @@ function MatchCard({ match, currentMatchId, champion, onSelectFighter, onInspect
       {resolved ? (
         <footer className="tb-match-foot">
           <span className="tb-match-winner-label">WINNER</span>
-          <span className="tb-match-winner" style={{ color: classColor(match.winner) }}>{match.winner}</span>
+          <span className="tb-match-winner" style={{ color: entrantColor(tournament, match.winner) }}>{match.winner}</span>
         </footer>
       ) : null}
     </article>
@@ -114,6 +121,7 @@ export default function TournamentBracket({ tournament, currentMatchId, onSelect
   const champion = tournament.champion;
   const { size, byeCount } = tournamentFormat(tournament);
   const roundDefinitions = roundDefinitionsFor(tournament);
+  const roundOrder = roundOrderFor(tournament);
   const firstRound = roundDefinitions[0];
 
   return (
@@ -136,7 +144,7 @@ export default function TournamentBracket({ tournament, currentMatchId, onSelect
       ) : null}
 
       <div className="tb-rounds">
-        {ROUND_ORDER.map(roundKey => {
+        {roundOrder.map(roundKey => {
           const round = tournament.rounds?.[roundKey];
           const definition = roundDefinitions.find(item => item.key === roundKey);
           const matches = round?.matches || [];
@@ -156,6 +164,7 @@ export default function TournamentBracket({ tournament, currentMatchId, onSelect
                   matches.map(match => (
                     <MatchCard
                       key={match.id}
+                      tournament={tournament}
                       match={match}
                       currentMatchId={currentMatchId}
                       champion={champion}

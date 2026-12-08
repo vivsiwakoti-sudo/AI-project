@@ -1910,6 +1910,44 @@
 
 .prediction-cancel-button:hover { color: var(--danger); border-color: var(--danger); }
 
+.team-builder-modal { width: min(760px, calc(100% - 32px)); }
+
+.setup-choice-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.setup-choice-button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.setup-choice-button strong { color: var(--cyan); letter-spacing: 0.08em; }
+.setup-choice-button span { font-size: 12px; color: var(--text-secondary); line-height: 1.4; }
+.setup-choice-button:hover { border-color: var(--cyan); box-shadow: 0 0 18px color-mix(in srgb, var(--cyan) 35%, transparent); }
+
+.team-builder-actions { margin-top: 12px; }
+
+.team-pick-button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.team-pick-paired { background: color-mix(in srgb, var(--fighter-color) 28%, transparent); }
+.team-pick-pending { border-color: var(--cyan); box-shadow: 0 0 14px color-mix(in srgb, var(--cyan) 45%, transparent); }
+
+.team-pick-caption { font-size: 11px; color: var(--text-secondary); }
+
 /* --- Team format ------------------------------------------------------ */
 .team-mode-grid {
   display: grid;
@@ -3840,6 +3878,13 @@
 /* The champion's card gets its own roomy slot. The roster card is sized for a
    5-column grid (200px tall, 42px emblem, tiny type), so it is opened up here
    instead of being squeezed into a small circle. */
+.champion-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 24px;
+}
+
 .champion-card-slot {
   position: relative;
   width: min(100%, 360px);

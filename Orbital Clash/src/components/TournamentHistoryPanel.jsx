@@ -1,13 +1,8 @@
 import { useMemo, useState } from "react";
 import { audioManager } from "../engine/audio/AudioManager";
-import { FIGHTER_CLASSES } from "../engine/fighterDefinitions";
-import { allMatches, matchDetails, roundLabelFor, tournamentFromHistory } from "../engine/tournament";
+import { allMatches, colorForEntrant, matchDetails, roundLabelFor, tournamentFromHistory } from "../engine/tournament";
 import TournamentBracket from "./TournamentBracket";
 import MatchDetails from "./MatchDetails";
-
-function classColor(name) {
-  return FIGHTER_CLASSES[name]?.color || "#8fa6bd";
-}
 
 function formatNumber(value) {
   return Number(value.toFixed(3)).toLocaleString(undefined, { maximumFractionDigits: 3 });
@@ -39,9 +34,9 @@ function TournamentDetail({ entry, onInspectMatch, inspectedMatchId, onCloseInsp
   return (
     <div className="tournament-history-detail">
       <div className="tournament-history-facts">
-        <div><span>CHAMPION</span><b style={{ color: classColor(entry.champion) }}>{entry.champion}</b></div>
-        <div><span>RUNNER-UP</span><b style={{ color: classColor(entry.runnerUp) }}>{entry.runnerUp ?? "—"}</b></div>
-        <div><span>THIRD PLACE</span><b style={{ color: classColor(thirdPlace) }}>{thirdPlace ?? "—"}</b></div>
+        <div><span>CHAMPION</span><b style={{ color: colorForEntrant(tournament, entry.champion) }}>{entry.champion}</b></div>
+        <div><span>RUNNER-UP</span><b style={{ color: colorForEntrant(tournament, entry.runnerUp) }}>{entry.runnerUp ?? "—"}</b></div>
+        <div><span>THIRD PLACE</span><b style={{ color: colorForEntrant(tournament, thirdPlace) }}>{thirdPlace ?? "—"}</b></div>
         <div><span>FINAL</span><b>{formatSeconds(finalMatch?.durationSeconds)}</b></div>
         <div><span>CLASSES</span><b>{tournament.participants.length}</b></div>
         <div><span>MATCHES</span><b>{matches.length}</b></div>
@@ -60,7 +55,7 @@ function TournamentDetail({ entry, onInspectMatch, inspectedMatchId, onCloseInsp
                 {entry.standings.map(row => (
                   <tr key={row.name}>
                     <td>{row.placement}</td>
-                    <th scope="row" style={{ color: classColor(row.name) }}>{row.name}{row.approximate ? " *" : ""}</th>
+                    <th scope="row" style={{ color: colorForEntrant(tournament, row.name) }}>{row.name}{row.approximate ? " *" : ""}</th>
                     <td>{formatNumber(row.damageDealt)}</td>
                     <td>{formatNumber(row.survivalTime)}s</td>
                     <td>{formatNumber(row.damageTaken)}</td>
@@ -106,7 +101,7 @@ function TournamentDetail({ entry, onInspectMatch, inspectedMatchId, onCloseInsp
           <ul className="champion-h2h-list">
             {tournament.placementTiebreaks.map(item => (
               <li key={item.id}>
-                <span style={{ color: classColor(item.winner) }}>{item.winner}</span>
+                <span style={{ color: colorForEntrant(tournament, item.winner) }}>{item.winner}</span>
                 <b>def. {item.loser} · {formatSeconds(item.durationSeconds)}</b>
               </li>
             ))}
@@ -122,9 +117,9 @@ function TournamentDetail({ entry, onInspectMatch, inspectedMatchId, onCloseInsp
               <span className="champion-match-round">{roundLabelFor(tournament, match.round)}</span>
               <span className="champion-match-id">{match.id}</span>
               <span className="champion-match-fight">
-                <b style={{ color: classColor(match.winner) }}>{match.winner}</b>
+                <b style={{ color: colorForEntrant(tournament, match.winner) }}>{match.winner}</b>
                 <em>def.</em>
-                <span style={{ color: classColor(match.loser) }}>{match.loser}</span>
+                <span style={{ color: colorForEntrant(tournament, match.loser) }}>{match.loser}</span>
               </span>
               <span className="champion-match-time">{formatSeconds(match.durationSeconds)}</span>
             </div>
@@ -132,7 +127,7 @@ function TournamentDetail({ entry, onInspectMatch, inspectedMatchId, onCloseInsp
         </div>
       </section>
 
-      {inspected && <MatchDetails details={inspected} onClose={onCloseInspected} />}
+      {inspected && <MatchDetails details={inspected} tournament={tournament} onClose={onCloseInspected} />}
     </div>
   );
 }
@@ -184,7 +179,7 @@ export default function TournamentHistoryPanel({ entries, onClose }) {
             {entries.map(item => (
               <li key={item.id}>
                 <button className="tournament-history-row" onClick={() => openEntry(item.id)}>
-                  <span className="tournament-history-row-champion" style={{ color: classColor(item.champion) }}>
+                  <span className="tournament-history-row-champion" style={{ color: colorForEntrant(item, item.champion) }}>
                     🏆 {item.champion}
                   </span>
                   <span className="battle-history-meta">

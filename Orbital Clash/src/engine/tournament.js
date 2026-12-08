@@ -61,6 +61,26 @@ export const TOTAL_MATCHES = ROUND_DEFINITIONS.reduce((sum, round) => sum + roun
 export const ROUND_LABELS = Object.fromEntries(ROUND_DEFINITIONS.map(round => [round.key, round.label]));
 export const ROUND_ORDER = ROUND_DEFINITIONS.map(round => round.key);
 
+// 2v2 tournaments pair the 32 classes into 16 teams. The opening round is therefore
+// 8 matches (the "Round of 16"), and the bracket has no separate Round of 16.
+export const TWO_VERSUS_TWO_TEAM_COUNT = 16;
+const TWO_VERSUS_TWO_ROUND_DEFINITIONS = [
+  { key: "preliminary", label: "Round of 16", short: "R16", matches: 8 },
+  { key: "quarterfinal", label: "Quarterfinals", short: "QF", matches: 4 },
+  { key: "semifinal", label: "Semifinals", short: "SF", matches: 2 },
+  { key: "thirdplace", label: "Third Place", short: "3RD", matches: 1 },
+  { key: "final", label: "Grand Final", short: "FINAL", matches: 1 }
+];
+const TWO_VERSUS_TWO_FORMAT = {
+  size: TWO_VERSUS_TWO_TEAM_COUNT,
+  byeCount: 0,
+  roundDefinitions: TWO_VERSUS_TWO_ROUND_DEFINITIONS
+};
+
+export function teamNameFor(first, second) {
+  return `${first} + ${second}`;
+}
+
 function formatForSize(size) {
   if (size === LEGACY_TOURNAMENT_SIZE) {
     return {
@@ -73,9 +93,16 @@ function formatForSize(size) {
 }
 
 export function tournamentFormat(tournament) {
+  if (tournament?.mode === "2v2") return TWO_VERSUS_TWO_FORMAT;
   const size = tournament?.participants?.length
     ?? (tournament?.rounds?.preliminary?.matches?.length === 10 ? LEGACY_TOURNAMENT_SIZE : TOURNAMENT_SIZE);
   return formatForSize(size);
+}
+
+// The keys of the rounds this tournament plays, in order. 1v1 keeps the same
+// order as ROUND_ORDER; 2v2 skips the Round of 16.
+export function roundOrderFor(tournament) {
+  return roundDefinitionsFor(tournament).map(round => round.key);
 }
 
 export function roundDefinitionsFor(tournament) {
@@ -137,32 +164,40 @@ const AFTERGLOW_SECONDS = 1.2;         // post-decision beat where particles fin
 
 // A fighter's `update()` only ever reads one opponent, exactly like the arena
 // hands it. Here the two tournament fighters are each other's opponent.
-function buildCombatants(firstName, secondName, arenaSize) {
-  const spawnFirst = spawnPositionFor(0, arenaSize);
-  const spawnSecond = spawnPositionFor(1, arenaSize);
+// The classes a bracket entrant fights with. A 2v2 entrant is a team label that maps
+// to two classes; anything else is a single class.
+export function membersFor(teams, name) {
+  return teams?.[name] ?? [name];
+}
 
-  const first = FighterFactory.createFighter(firstName, spawnFirst.x, spawnFirst.y);
-  const second = FighterFactory.createFighter(secondName, spawnSecond.x, spawnSecond.y);
-
-  const directionFirst = launchDirectionFor(0);
-  const directionSecond = launchDirectionFor(1);
-
-  [
-    { fighter: first, direction: directionFirst, index: 0 },
-    { fighter: second, direction: directionSecond, index: 1 }
-  ].forEach(({ fighter, direction, index }) => {
-    fighter.vx = direction.vx;
-    fighter.vy = direction.vy;
-    fighter.teamIndex = index;
-    fighter.arenaSize = arenaSize;
-    fighter.target = null;
-    fighter.opponent = null;
-    fighter.eliminatedAt = null;
-    fighter.survivalTime = null;
-    fighter.placement = null;
-  });
-
-  return [first, second];
+// Builds the fighters for each side. `sides` is [{ name, members }] where members
+// are class names. Member k of side s takes seat k * 2 + s, so a 1v1 uses seats 0
+// and 1 exactly as before and a 2v2 team starts split across the arena.
+function buildCombatants(sides, arenaSize) {
+  const teamed = sides.some(side => side.members.length > 1);
+  return sides.map((side, sideIndex) => ({
+    name: side.name,
+    fighters: side.members.map((className, memberIndex) => {
+      const seat = memberIndex * 2 + sideIndex;
+      const spawn = spawnPositionFor(seat, arenaSize);
+      const direction = launchDirectionFor(seat);
+      const fighter = FighterFactory.createFighter(className, spawn.x, spawn.y);
+      fighter.vx = direction.vx;
+      fighter.vy = direction.vy;
+      fighter.teamIndex = seat;
+      fighter.tournamentSide = sideIndex;
+      // Teammates are told apart by `team`, the same field the arena's team modes use.
+      // A 1v1 leaves it unset so the duel plays exactly as before.
+      if (teamed) fighter.team = sideIndex;
+      fighter.arenaSize = arenaSize;
+      fighter.target = null;
+      fighter.opponent = null;
+      fighter.eliminatedAt = null;
+      fighter.survivalTime = null;
+      fighter.placement = null;
+      return fighter;
+    })
+  }));
 }
 
 // A fighter has no maximum-time concept of its own, so the headless match runs the
@@ -233,70 +268,89 @@ function combatantSnapshot(fighter, durationSeconds) {
 //     same rule a referee's call would land on).
 // This never consults Math.random and never inspects class stats, so replaying the
 // same bout always yields the same champion.
-function resolveDraw(fighters, snapshots, durationSeconds, peakLiveFighters, cause) {
-  const [first, second] = fighters;
-  const deal = [first.totalDamageDealt || 0, second.totalDamageDealt || 0];
-  let winner = first;
-  let loser = second;
-  if (deal[1] > deal[0]) { winner = second; loser = first; }
-  else if (deal[1] === deal[0] && (second.health || 0) > (first.health || 0)) { winner = second; loser = first; }
-
-  return {
-    winner: snapshots[fighters.indexOf(winner)],
-    loser: snapshots[fighters.indexOf(loser)],
-    durationSeconds,
-    combatants: snapshots,
-    fighterInstances: fighters,
-    peakLiveFighters,
+function resolveDraw(sides, snapshots, durationSeconds, peakLiveFighters, cause) {
+  const damage = sides.map(side => side.fighters.reduce((total, fighter) => total + (fighter.totalDamageDealt || 0), 0));
+  const health = sides.map(side => fighterHpTotal(side.fighters));
+  const winnerIndex = damage[1] > damage[0] || (damage[1] === damage[0] && health[1] > health[0]) ? 1 : 0;
+  return buildResult(sides, snapshots, winnerIndex, durationSeconds, peakLiveFighters, {
     // Keep the fact that it was a draw for the result card and the history.
     resolvedBy: "draw",
-    cause: cause || null,
-    error: null
+    cause: cause || null
+  });
+}
+
+// A 1v1 entrant is its fighter's own snapshot. A 2v2 team is one entrant made of two
+// fighters: health, damage and kills are summed, its survival is the longest-lived
+// member's, and every member's snapshot is kept in `members` so stats credit each class.
+function sideSnapshot(side, durationSeconds) {
+  if (side.fighters.length === 1) return combatantSnapshot(side.fighters[0], durationSeconds);
+  const members = side.fighters.map(fighter => combatantSnapshot(fighter, durationSeconds));
+  const sum = (pick) => members.reduce((total, member) => total + pick(member), 0);
+  const longest = Math.max(...members.map(member => member.tournamentStats.survivalTime));
+  return {
+    name: side.name,
+    color: members[0].color,
+    health: sum(member => member.health),
+    maxHealth: sum(member => member.maxHealth),
+    damageDealt: sum(member => member.damageDealt),
+    damageTaken: sum(member => member.damageTaken),
+    kills: sum(member => member.kills),
+    survivalTime: longest,
+    tournamentStats: {
+      damageDealt: sum(member => member.tournamentStats.damageDealt),
+      damageTaken: sum(member => member.tournamentStats.damageTaken),
+      survivalTime: longest
+    },
+    members
   };
 }
 
-// Turns whatever the fighters produced into the match result the bracket stores.
-// Returns the winner and loser snapshots, or null when nothing conclusive came
-// out of the bout. A same-frame double elimination is NOT a stuck match: it is
-// decided by resolveDraw so the bracket always advances.
-function matchOutcome(fighters, durationSeconds, peakLiveFighters) {
-  const snapshots = fighters.map(fighter => combatantSnapshot(fighter, durationSeconds));
-  const survivors = fighters.filter(liveFighter);
+// When a side is out, it went out with its last member.
+function sideOutTime(side, durationSeconds) {
+  return Math.max(...side.fighters.map(fighter => fighter.survivalTime ?? durationSeconds));
+}
 
-  const result = (winner, loser) => ({
-    winner: snapshots[fighters.indexOf(winner)],
-    loser: snapshots[fighters.indexOf(loser)],
+function buildResult(sides, snapshots, winnerIndex, durationSeconds, peakLiveFighters, extra = {}) {
+  return {
+    winner: snapshots[winnerIndex],
+    loser: snapshots[1 - winnerIndex],
     durationSeconds,
     combatants: snapshots,
     // The raw instances are only useful to a caller that renders the match
     // (the live screen); the bracket only ever needs the snapshots above.
-    fighterInstances: fighters,
+    fighterInstances: sides.flatMap(side => side.fighters),
     peakLiveFighters,
-    error: null
-  });
+    error: null,
+    ...extra
+  };
+}
 
-  if (survivors.length === 1) {
-    const winner = survivors[0];
-    return result(winner, fighters.find(fighter => fighter !== winner));
+// Turns whatever the fighters produced into the match result the bracket stores.
+// `sides` is [{ name, fighters }]. A side is out once none of its fighters is
+// alive. A same-frame double elimination is NOT a stuck match: it is decided by
+// resolveDraw so the bracket always advances.
+function matchOutcome(sides, durationSeconds, peakLiveFighters) {
+  const snapshots = sides.map(side => sideSnapshot(side, durationSeconds));
+  const survivingSides = sides
+    .map((side, index) => (side.fighters.some(liveFighter) ? index : -1))
+    .filter(index => index >= 0);
+
+  if (survivingSides.length === 1) {
+    return buildResult(sides, snapshots, survivingSides[0], durationSeconds, peakLiveFighters);
   }
 
-  // No single survivor: both fighters fell. A draw still has to eliminate
-  // somebody, so the fighters' own death timestamps decide who lasted longer;
-  // only a true same-frame tie falls through to resolveDraw below.
-  const first = fighters[0];
-  const second = fighters[1];
-  const firstOut = first.survivalTime ?? durationSeconds;
-  const secondOut = second.survivalTime ?? durationSeconds;
-  if (firstOut !== secondOut) {
-    const winner = firstOut > secondOut ? first : second;
-    return result(winner, winner === first ? second : first);
+  // No single survivor: both sides fell. The side that lasted longer wins; only a
+  // true same-frame tie falls through to resolveDraw below.
+  const outTimes = sides.map(side => sideOutTime(side, durationSeconds));
+  if (outTimes[0] !== outTimes[1]) {
+    return buildResult(sides, snapshots, outTimes[0] > outTimes[1] ? 0 : 1, durationSeconds, peakLiveFighters);
   }
 
   // A true same-frame draw. The fight itself produced no survivor, so the tie is
   // broken by the outcome the match actually earned (see resolveDraw). Returning
   // no winner would strand the bracket with an unplayable match, and a
   // single-elimination tournament has to eliminate somebody.
-  return resolveDraw(fighters, snapshots, durationSeconds, peakLiveFighters);
+  return resolveDraw(sides, snapshots, durationSeconds, peakLiveFighters);
 }
 
 // Builds one live, fully watchable tournament bout. The caller advances it with
@@ -312,17 +366,22 @@ function matchOutcome(fighters, durationSeconds, peakLiveFighters) {
 // global instead froze the browser's animation-frame scheduler and stopped the
 // watched match dead.
 export function createTournamentBout(firstName, secondName, options = {}) {
-  const { arenaSize = TOURNAMENT_ARENA_SIZE, graphicsQuality } = options;
+  const { arenaSize = TOURNAMENT_ARENA_SIZE, graphicsQuality, teams = null } = options;
   if (!firstName || !secondName) return null;
   if (firstName === secondName) return null;
 
-  let fighters;
+  const sideSpecs = [firstName, secondName].map(name => ({ name, members: membersFor(teams, name) }));
+  const classNames = sideSpecs.flatMap(side => side.members);
+  if (new Set(classNames).size !== classNames.length) return null;
+
+  let sides;
   try {
-    fighters = buildCombatants(firstName, secondName, arenaSize);
+    sides = buildCombatants(sideSpecs, arenaSize);
   } catch (error) {
     console.error(`Tournament bout ${firstName} vs ${secondName} could not start:`, error);
     return null;
   }
+  const fighters = sides.flatMap(side => side.fighters);
 
   const particles = new ParticleSystem({ graphicsQuality });
   fighters.forEach(fighter => {
@@ -353,11 +412,15 @@ export function createTournamentBout(firstName, secondName, options = {}) {
   let afterglowSeconds = 0;
 
   const liveCount = () => fighters.filter(liveFighter).length;
+  // A side is still in the fight while any of its fighters lives. The bout ends when
+  // one side is left, so a 2v2 team stays in until both of its fighters are down.
+  const liveSides = () => sides.filter(side => side.fighters.some(liveFighter)).length;
 
   return {
     firstName,
     secondName,
     fighters,
+    sides,
     particles,
     arenaSize,
     get elapsedSeconds() { return elapsed; },
@@ -423,9 +486,8 @@ export function createTournamentBout(firstName, secondName, options = {}) {
           stampDeaths(fighters, elapsed);
           particles.update(dt);
 
-          const alive = liveCount();
-          peakLiveFighters = Math.max(peakLiveFighters, alive);
-          if (alive <= 1) { finished = true; break; }
+          peakLiveFighters = Math.max(peakLiveFighters, liveCount());
+          if (liveSides() <= 1) { finished = true; break; }
 
           const hpTotal = fighterHpTotal(fighters);
           if (Math.abs(hpTotal - lastHpTotal) > PROGRESS_EPSILON) {
@@ -438,7 +500,7 @@ export function createTournamentBout(firstName, secondName, options = {}) {
             applySuddenDeathDrain(fighters);
             stampDeaths(fighters, elapsed);
             staleSeconds = 0;
-            if (liveCount() <= 1) finished = true;
+            if (liveSides() <= 1) finished = true;
           }
         }
       } catch (error) {
@@ -449,7 +511,7 @@ export function createTournamentBout(firstName, secondName, options = {}) {
       }
 
       if (finished && !result) {
-        result = matchOutcome(fighters, Math.max(0, elapsed), peakLiveFighters);
+        result = matchOutcome(sides, Math.max(0, elapsed), peakLiveFighters);
       }
       return finished;
     },
@@ -495,20 +557,20 @@ export function createTournamentBout(firstName, secondName, options = {}) {
 // Returns the winner, or null when the match could not produce a valid one (a
 // missing fighter, a simulation that threw).
 export function runTournamentMatch(firstName, secondName, options = {}) {
-  const { arenaSize = TOURNAMENT_ARENA_SIZE } = options;
+  const { arenaSize = TOURNAMENT_ARENA_SIZE, teams = null } = options;
   if (!firstName || !secondName) return { winner: null, error: "missing-fighter" };
   if (firstName === secondName) return { winner: null, error: "duplicate-fighter" };
 
-  const bout = createTournamentBout(firstName, secondName, { arenaSize, graphicsQuality: "low" });
+  const bout = createTournamentBout(firstName, secondName, { arenaSize, teams, graphicsQuality: "low" });
   if (!bout) return { winner: null, error: "missing-fighter" };
 
   try {
-    // Run the bout out; the bout stops the instant one fighter is eliminated. It
+    // Run the bout out; the bout stops the instant one side is eliminated. It
     // keeps simulating through sudden death (which begins at the five-minute
     // mark), so the budget must not be capped at the match clock.
     bout.step(MAX_FRAMES * MATCH_DT);
     const peakLiveFighters = bout.fighters.filter(liveFighter).length;
-    const result = bout.result || matchOutcome(bout.fighters, bout.elapsedSeconds, peakLiveFighters);
+    const result = bout.result || matchOutcome(bout.sides, bout.elapsedSeconds, peakLiveFighters);
     if (!result || !result.winner || !result.loser) {
       return { winner: null, loser: null, durationSeconds: 0, combatants: [], fighterInstances: bout.fighters, peakLiveFighters: 0, error: result?.error || "no-decisive-winner" };
     }
@@ -541,19 +603,87 @@ export function buildTournamentBracket({ random = Math.random, timestamp = Date.
   if (allNames.length !== TOURNAMENT_SIZE) {
     throw new Error(`Tournament mode needs ${TOURNAMENT_SIZE} classes, but the roster has ${allNames.length}.`);
   }
+  return assembleBracket({
+    mode: "1v1",
+    definitions: ROUND_DEFINITIONS,
+    order: shuffle(allNames, random),
+    random,
+    timestamp,
+    arenaSize
+  });
+}
 
-  const order = shuffle(allNames, random);
-  const byes = [];
-  const playing = order;
+// Builds a 2v2 bracket. `pairs` is an optional list of [classA, classB] pairs that
+// must cover every class exactly once (manual team building). Without it the
+// classes are shuffled and paired at random. Each team is one bracket entrant,
+// named "A + B", and its members are kept in `tournament.teams`.
+export function buildTwoVersusTwoBracket({ random = Math.random, pairs = null, timestamp = Date.now(), arenaSize = TOURNAMENT_ARENA_SIZE } = {}) {
+  const roster = tournamentRoster();
+  if (roster.length !== TOURNAMENT_SIZE) {
+    throw new Error(`Tournament mode needs ${TOURNAMENT_SIZE} classes, but the roster has ${roster.length}.`);
+  }
+  const teamPairs = pairs ?? chunkPairs(shuffle(roster, random));
+  validateTeamPairs(teamPairs, roster);
 
+  const teams = {};
+  const order = [];
+  for (const [first, second] of teamPairs) {
+    const name = teamNameFor(first, second);
+    teams[name] = [first, second];
+    order.push(name);
+  }
+  return assembleBracket({
+    mode: "2v2",
+    definitions: TWO_VERSUS_TWO_ROUND_DEFINITIONS,
+    order,
+    teams,
+    random,
+    timestamp,
+    arenaSize
+  });
+}
+
+function chunkPairs(list) {
+  const pairs = [];
+  for (let i = 0; i < list.length; i += 2) pairs.push([list[i], list[i + 1]]);
+  return pairs;
+}
+
+// Returns a full set of 2v2 teams: the given pairs as they are, with every class
+// not yet paired shuffled into random pairs. Empty input gives a fully random set.
+export function completeTeamPairs(pairs = [], random = Math.random) {
+  const paired = new Set(pairs.flat());
+  const leftovers = tournamentRoster().filter(name => !paired.has(name));
+  return [...pairs, ...chunkPairs(shuffle(leftovers, random))];
+}
+
+function validateTeamPairs(teamPairs, roster) {
+  if (!Array.isArray(teamPairs) || teamPairs.length !== TOURNAMENT_SIZE / 2) {
+    throw new Error(`A 2v2 tournament needs ${TOURNAMENT_SIZE / 2} teams.`);
+  }
+  const seen = new Set();
+  for (const pair of teamPairs) {
+    if (!Array.isArray(pair) || pair.length !== 2) throw new Error("Each 2v2 team needs exactly two classes.");
+    for (const name of pair) {
+      if (!roster.includes(name)) throw new Error(`"${name}" is not a fighter class.`);
+      if (seen.has(name)) throw new Error(`"${name}" is on more than one team.`);
+      seen.add(name);
+    }
+  }
+}
+
+// Shared bracket assembly for both modes. The first round's matches are filled in
+// from `order` (every entrant has a bye-free slot); later rounds start empty and
+// are created by ensureUpcomingRounds() once their entrants are known.
+function assembleBracket({ mode, definitions, order, teams = null, random, timestamp, arenaSize }) {
   const preliminaryMatches = [];
-  for (let i = 0; i < playing.length; i += 2) {
+  for (let i = 0; i < order.length; i += 2) {
     preliminaryMatches.push({
       id: `prelim-${preliminaryMatches.length + 1}`,
       round: "preliminary",
       order: preliminaryMatches.length,
-      first: playing[i],
-      second: playing[i + 1],
+      first: order[i],
+      second: order[i + 1],
       bye: false,
       winner: null,
       loser: null,
@@ -563,23 +693,26 @@ export function buildTournamentBracket({ random = Math.random, timestamp = Date.
     });
   }
 
+  const rounds = {};
+  for (const definition of definitions) {
+    rounds[definition.key] = {
+      key: definition.key,
+      label: definition.label,
+      matches: definition.key === "preliminary" ? preliminaryMatches : []
+    };
+  }
+
   const tournament = {
     id: `tournament-${timestamp}`,
     createdAt: timestamp,
+    mode,
     arenaSize: sanitizeArenaSize(arenaSize),
     random: typeof random === "function",
-    byes: byes.map((name, index) => ({ name, seed: index })),
-    rounds: {
-      preliminary: { key: "preliminary", label: ROUND_LABELS.preliminary, matches: preliminaryMatches },
-      round16: { key: "round16", label: ROUND_LABELS.round16, matches: [] },
-      quarterfinal: { key: "quarterfinal", label: ROUND_LABELS.quarterfinal, matches: [] },
-      semifinal: { key: "semifinal", label: ROUND_LABELS.semifinal, matches: [] },
-      thirdplace: { key: "thirdplace", label: ROUND_LABELS.thirdplace, matches: [] },
-      final: { key: "final", label: ROUND_LABELS.final, matches: [] }
-    },
-    // Every class in the bracket, in the order it first appears. Filled in as the
+    byes: [],
+    rounds,
+    // Every entrant in the bracket, in the order it first appears. Filled in as the
     // rounds are created so a restored tournament can list participants without
-    // replaying the shuffle.
+    // replaying the shuffle. For 2v2 these are team names.
     participants: order.slice(),
     eliminated: [],
     currentRound: "preliminary",
@@ -593,9 +726,10 @@ export function buildTournamentBracket({ random = Math.random, timestamp = Date.
     resolvedMatchIds: [],
     error: null
   };
-
+  if (teams) tournament.teams = teams;
   return tournament;
 }
+
 
 // --- Bracket progression -----------------------------------------------------
 
@@ -637,10 +771,11 @@ function entrantsForRound(tournament, roundKey) {
       || tournament.rounds.thirdplace.matches[0].status !== "resolved")) return null;
     return semifinals.map(match => roundKey === "thirdplace" ? match.loser : match.winner);
   }
-  const index = ROUND_ORDER.indexOf(roundKey);
+  const order = roundOrderFor(tournament);
+  const index = order.indexOf(roundKey);
   if (index <= 0) return null;
 
-  const previousKey = ROUND_ORDER[index - 1];
+  const previousKey = order[index - 1];
   const previous = tournament.rounds[previousKey];
   if (!previous || previous.matches.length === 0) return null;
 
@@ -660,7 +795,7 @@ function entrantsForRound(tournament, roundKey) {
 // cannot be built until all 10 preliminary matches are decided, so this is called
 // after every resolution rather than on a timer.
 function ensureUpcomingRounds(tournament) {
-  for (const roundKey of ROUND_ORDER) {
+  for (const roundKey of roundOrderFor(tournament)) {
     if (tournament.rounds[roundKey].matches.length > 0) continue;
     const entrants = entrantsForRound(tournament, roundKey);
     if (!entrants) return;
@@ -673,7 +808,7 @@ function ensureUpcomingRounds(tournament) {
 // tournament order, so "next" is deterministic and cannot skip a round.
 export function nextPendingMatch(tournament) {
   if (!tournament || tournament.status === "complete") return null;
-  for (const roundKey of ROUND_ORDER) {
+  for (const roundKey of roundOrderFor(tournament)) {
     const round = tournament.rounds[roundKey];
     const match = round?.matches.find(item => (item.status === "pending" || item.status === "error")
       // A match without both fighters can never be played (a restore from an
@@ -691,7 +826,7 @@ export function nextPendingMatch(tournament) {
 // the bracket view and the validation tests.
 export function allMatches(tournament) {
   const matches = [];
-  for (const roundKey of ROUND_ORDER) {
+  for (const roundKey of roundOrderFor(tournament)) {
     const round = tournament?.rounds?.[roundKey];
     if (round?.matches) matches.push(...round.matches);
   }
@@ -747,6 +882,13 @@ export function bestRoundForPlacement(placement) {
   return round ? ROUND_LABELS[round] : null;
 }
 
+// Placement of a competitor knocked out in `roundKey`. In 2v2 the opening round is
+// the Round of 16, so its losers finish 9th instead of 17th.
+export function placementForRound(tournament, roundKey) {
+  if (roundKey === "preliminary" && tournament?.mode === "2v2") return 9;
+  return PLACEMENT_BY_ROUND[roundKey] ?? null;
+}
+
 function finishFor(tournament, className) {
   if (tournament.champion === className) return { placement: 1, round: "Champion" };
   const thirdPlace = tournament.rounds.thirdplace?.matches[0];
@@ -755,7 +897,7 @@ function finishFor(tournament, className) {
     if (thirdPlace.loser === className) return { placement: 4, round: ROUND_LABELS.thirdplace };
   }
   const loss = allMatches(tournament).find(match => match.loser === className);
-  const placement = loss ? PLACEMENT_BY_ROUND[loss.round] ?? null : null;
+  const placement = loss ? placementForRound(tournament, loss.round) : null;
   return { placement, round: placement == null ? null : roundLabelFor(tournament, loss.round) };
 }
 
@@ -974,8 +1116,25 @@ function sanitizeCombatant(raw) {
       damageDealt: Math.max(0, sanitizeNumber(exact.damageDealt)),
       damageTaken: Math.max(0, sanitizeNumber(exact.damageTaken)),
       survivalTime: Math.max(0, sanitizeNumber(exact.survivalTime))
-    } : null
+    } : null,
+    // A 2v2 team snapshot carries one entry per member class.
+    members: Array.isArray(raw.members) ? raw.members.map(member => sanitizeCombatant(member)).filter(Boolean) : null
   };
+}
+
+// Restores a 2v2 roster. A team is kept only when it has two different known
+// classes, and no class may appear on two teams.
+function sanitizeTeams(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const teams = {};
+  const seen = new Set();
+  for (const [label, members] of Object.entries(raw)) {
+    if (!Array.isArray(members) || members.length !== 2 || members[0] === members[1]) continue;
+    if (!members.every(name => knownClass(name) && !seen.has(name))) continue;
+    members.forEach(name => seen.add(name));
+    teams[label] = [...members];
+  }
+  return Object.keys(teams).length ? teams : null;
 }
 
 function isHistoryMatch(match) {
@@ -1019,6 +1178,8 @@ function sanitizeTournamentEntry(entry) {
     id: typeof entry.id === "string" ? entry.id : `tournament-${sanitizeNumber(entry.completedAt)}`,
     createdAt: sanitizeNumber(entry.createdAt, null),
     completedAt: sanitizeNumber(entry.completedAt, null),
+    mode: entry.mode === "2v2" ? "2v2" : "1v1",
+    teams: sanitizeTeams(entry.teams),
     champion,
     championColor: typeof entry.championColor === "string" ? entry.championColor : null,
     runnerUp: typeof entry.runnerUp === "string" ? entry.runnerUp : null,
@@ -1190,8 +1351,9 @@ export function applyMatchResult(tournament, match, result) {
   const roundMatches = next.rounds[match.round].matches;
   const roundComplete = roundMatches.length > 0 && roundMatches.every(item => item.status === "resolved");
   if (roundComplete) {
-    const roundIndex = ROUND_ORDER.indexOf(match.round);
-    const upcoming = ROUND_ORDER[roundIndex + 1];
+    const order = roundOrderFor(next);
+    const roundIndex = order.indexOf(match.round);
+    const upcoming = order[roundIndex + 1];
     if (upcoming) {
       ensureUpcomingRounds(next);
       next.currentRound = upcoming;
@@ -1209,6 +1371,13 @@ export function applyMatchResult(tournament, match, result) {
   if (pending) next.currentRound = pending.round;
 
   return { tournament: next, applied: true };
+}
+
+// Display colour for a bracket entrant. A 2v2 team has no colour of its own, so it
+// takes its first member's. Unknown names get the neutral grey used across the UI.
+export function colorForEntrant(tournament, name) {
+  const [first] = membersFor(tournament?.teams, name);
+  return FIGHTER_CLASSES[first]?.color || "#8fa6bd";
 }
 
 // Folds one resolved tournament into the persistent statistics. Called once, when
@@ -1233,57 +1402,70 @@ export function recordTournamentResult(tournament, { timestamp = Date.now() } = 
 
   // Everyone who took part gets an appearance; everyone who lost gets a loss and
   // an elimination. Only the champion is spared a loss (they never lost a match).
-  const participants = new Set([...(tournament.participants || []), ...tournament.byes.map(bye => bye.name)]);
+  // In 2v2 an entrant is a team: its result is credited to each member class.
+  const teams = tournament.teams;
+  const entrants = new Set([...(tournament.participants || []), ...tournament.byes.map(bye => bye.name)]);
   // Exact standings (the same order the champion screen shows) decide the stored
   // placement; the bracket bucket is only a fallback for anyone missing from them.
   const standings = new Map(tournamentRankings(tournament).standings.map(row => [row.name, row.placement]));
-  participants.forEach(name => {
-    const current = touch(name);
-    const bracket = finishFor(tournament, name);
-    const placement = standings.get(name) ?? bracket.placement;
+  entrants.forEach(entrant => {
+    const bracket = finishFor(tournament, entrant);
+    const placement = standings.get(entrant) ?? bracket.placement;
     const round = bracket.round;
-    const isChampion = name === tournament.champion;
-    const improved = placement != null && (current.bestPlacement == null || placement < current.bestPlacement);
-    write(name, {
-      ...current,
-      appearances: current.appearances + 1,
-      championships: current.championships + (isChampion ? 1 : 0),
-      runnerUps: current.runnerUps + (name === tournament.runnerUp ? 1 : 0),
-      bestPlacement: improved ? placement : current.bestPlacement,
-      bestRound: improved || (placement != null && placement === current.bestPlacement && !current.bestRound)
-        ? round
-        : current.bestRound
+    const isChampion = entrant === tournament.champion;
+    membersFor(teams, entrant).forEach(name => {
+      const current = touch(name);
+      const improved = placement != null && (current.bestPlacement == null || placement < current.bestPlacement);
+      write(name, {
+        ...current,
+        appearances: current.appearances + 1,
+        championships: current.championships + (isChampion ? 1 : 0),
+        runnerUps: current.runnerUps + (entrant === tournament.runnerUp ? 1 : 0),
+        bestPlacement: improved ? placement : current.bestPlacement,
+        bestRound: improved || (placement != null && placement === current.bestPlacement && !current.bestRound)
+          ? round
+          : current.bestRound
+      });
     });
   });
 
   tournament.matchResults.forEach(matchResult => {
-    const winner = touch(matchResult.winner);
-    const loser = touch(matchResult.loser);
-    write(matchResult.winner, {
-      ...winner,
-      matches: winner.matches + 1,
-      wins: winner.wins + 1,
-      totalMatchSeconds: winner.totalMatchSeconds + matchResult.durationSeconds
+    const winners = membersFor(teams, matchResult.winner);
+    const losers = membersFor(teams, matchResult.loser);
+    winners.forEach(name => {
+      const winner = touch(name);
+      write(name, {
+        ...winner,
+        matches: winner.matches + 1,
+        wins: winner.wins + 1,
+        totalMatchSeconds: winner.totalMatchSeconds + matchResult.durationSeconds
+      });
     });
-    write(matchResult.loser, {
-      ...loser,
-      matches: loser.matches + 1,
-      losses: loser.losses + 1,
-      eliminations: loser.eliminations + (matchResult.round === "thirdplace" ? 0 : 1),
-      totalMatchSeconds: loser.totalMatchSeconds + matchResult.durationSeconds,
-      totalSurvivalSeconds: loser.totalSurvivalSeconds + matchResult.durationSeconds
+    losers.forEach(name => {
+      const loser = touch(name);
+      write(name, {
+        ...loser,
+        matches: loser.matches + 1,
+        losses: loser.losses + 1,
+        eliminations: loser.eliminations + (matchResult.round === "thirdplace" ? 0 : 1),
+        totalMatchSeconds: loser.totalMatchSeconds + matchResult.durationSeconds,
+        totalSurvivalSeconds: loser.totalSurvivalSeconds + matchResult.durationSeconds
+      });
     });
 
     // Head-to-head: the winner's row gains a win over the loser, and vice versa,
-    // so "A vs B" can be read from either side.
+    // so "A vs B" can be read from either side. Teammates never meet, so only
+    // cross-team pairs are recorded.
     const rowFor = (from, to, key) => {
       const row = { ...(next.headToHead[from] || {}) };
       const record = row[to] || { matches: 0, firstWins: 0, secondWins: 0 };
       row[to] = { ...record, matches: record.matches + 1, [key]: record[key] + 1 };
       next.headToHead[from] = row;
     };
-    rowFor(matchResult.winner, matchResult.loser, "firstWins");
-    rowFor(matchResult.loser, matchResult.winner, "secondWins");
+    winners.forEach(winner => losers.forEach(loser => {
+      rowFor(winner, loser, "firstWins");
+      rowFor(loser, winner, "secondWins");
+    }));
   });
 
   next.tournamentsCompleted = next.tournamentsCompleted + 1;
@@ -1306,10 +1488,12 @@ export function recordTournamentResult(tournament, { timestamp = Date.now() } = 
     id: tournament.id,
     createdAt: tournament.createdAt,
     completedAt: tournament.completedAt ?? timestamp,
+    mode: tournament.mode === "2v2" ? "2v2" : "1v1",
+    teams: tournament.teams ? { ...tournament.teams } : null,
     champion: tournament.champion,
-    championColor: FIGHTER_CLASSES[tournament.champion]?.color ?? null,
+    championColor: colorForEntrant(tournament, tournament.champion),
     runnerUp: tournament.runnerUp,
-    runnerUpColor: FIGHTER_CLASSES[tournament.runnerUp]?.color ?? null,
+    runnerUpColor: colorForEntrant(tournament, tournament.runnerUp),
     finalDurationSeconds: tournament.matchResults.find(item => item.round === "final")?.durationSeconds ?? 0,
     arenaSize: ARENA_SIZE_OPTIONS.includes(tournament.arenaSize) ? tournament.arenaSize : null,
     participants: (tournament.participants || []).slice(),
@@ -1353,15 +1537,16 @@ export function recordTournamentResult(tournament, { timestamp = Date.now() } = 
 // and match details read. Entries saved before participants were stored take them
 // from the preliminary matches and the byes.
 export function tournamentFromHistory(entry) {
+  const order = roundOrderFor(entry);
   const played = entry.matches
-    .filter(match => ROUND_ORDER.includes(match.round))
-    .sort((a, b) => ROUND_ORDER.indexOf(a.round) - ROUND_ORDER.indexOf(b.round) || a.order - b.order);
+    .filter(match => order.includes(match.round))
+    .sort((a, b) => order.indexOf(a.round) - order.indexOf(b.round) || a.order - b.order);
   const participants = entry.participants.length
     ? entry.participants.slice()
     : [...played.filter(match => match.round === "preliminary").flatMap(match => [match.first, match.second]), ...entry.byes];
-  const rounds = Object.fromEntries(ROUND_ORDER.map(key => [key, {
+  const rounds = Object.fromEntries(order.map(key => [key, {
     key,
-    label: ROUND_LABELS[key],
+    label: roundLabelFor(entry, key),
     matches: played.filter(match => match.round === key).map(match => ({
       id: match.id,
       round: match.round,
@@ -1380,7 +1565,7 @@ export function tournamentFromHistory(entry) {
   const matchResults = played.map(match => ({
     id: match.id,
     round: match.round,
-    roundLabel: ROUND_LABELS[match.round],
+    roundLabel: roundLabelFor(entry, match.round),
     first: match.first,
     second: match.second,
     winner: match.winner,
@@ -1394,6 +1579,8 @@ export function tournamentFromHistory(entry) {
     createdAt: entry.createdAt,
     completedAt: entry.completedAt,
     arenaSize: entry.arenaSize,
+    mode: entry.mode,
+    ...(entry.teams ? { teams: entry.teams } : {}),
     status: "complete",
     champion: entry.champion,
     runnerUp: entry.runnerUp,
@@ -1480,10 +1667,10 @@ export function hasResumableTournament() {
 
 const knownClass = name => typeof name === "string" && Boolean(FIGHTER_CLASSES[name]);
 
-function sanitizeMatch(raw, roundKey, index) {
+function sanitizeMatch(raw, roundKey, index, isEntrant = knownClass) {
   if (!raw || typeof raw !== "object") return null;
-  const first = knownClass(raw.first) ? raw.first : null;
-  const second = knownClass(raw.second) ? raw.second : null;
+  const first = isEntrant(raw.first) ? raw.first : null;
+  const second = isEntrant(raw.second) ? raw.second : null;
   if (!first || !second) return null;
   // A resolved match is identified by its recorded winner, not by a `status`
   // field. Older/partial saves omitted `status`, and treating those as pending
@@ -1516,18 +1703,29 @@ export function loadActiveTournament() {
   try {
     const raw = JSON.parse(window.localStorage.getItem(TOURNAMENT_SAVE_KEY) || "null");
     if (!raw || typeof raw !== "object") return null;
+    const mode = raw.mode === "2v2" ? "2v2" : "1v1";
+    const teams = mode === "2v2" ? sanitizeTeams(raw.teams) : null;
+    if (mode === "2v2" && !teams) return null;
+    // A 2v2 entrant is a team label; a 1v1 entrant is a class.
+    const isEntrant = mode === "2v2"
+      ? name => typeof name === "string" && Object.prototype.hasOwnProperty.call(teams, name)
+      : knownClass;
     const participants = Array.isArray(raw.participants)
-      ? raw.participants.filter(name => typeof name === "string" && FIGHTER_CLASSES[name])
+      ? raw.participants.filter(isEntrant)
       : [];
-    if (participants.length !== TOURNAMENT_SIZE && participants.length !== LEGACY_TOURNAMENT_SIZE) return null;
-    const format = formatForSize(participants.length);
+    const sizeOk = mode === "2v2"
+      ? participants.length === TWO_VERSUS_TWO_TEAM_COUNT
+      : participants.length === TOURNAMENT_SIZE || participants.length === LEGACY_TOURNAMENT_SIZE;
+    if (!sizeOk) return null;
+    const format = mode === "2v2" ? TWO_VERSUS_TWO_FORMAT : formatForSize(participants.length);
+    const order = format.roundDefinitions.map(round => round.key);
     const rounds = {};
-    for (const roundKey of ROUND_ORDER) {
+    for (const roundKey of order) {
       const stored = raw.rounds?.[roundKey]?.matches;
       rounds[roundKey] = {
         key: roundKey,
         label: format.roundDefinitions.find(round => round.key === roundKey)?.label ?? roundKey,
-        matches: (Array.isArray(stored) ? stored : []).map((match, index) => sanitizeMatch(match, roundKey, index)).filter(Boolean)
+        matches: (Array.isArray(stored) ? stored : []).map((match, index) => sanitizeMatch(match, roundKey, index, isEntrant)).filter(Boolean)
       };
     }
 
@@ -1535,9 +1733,9 @@ export function loadActiveTournament() {
     // A round that was never created is fine (it has not been reached yet), but a
     // round that exists with the wrong size - or a match missing a fighter - is a
     // corrupt save, and half of a bracket is worse than starting over.
-    const all = ROUND_ORDER.flatMap(key => rounds[key].matches);
+    const all = order.flatMap(key => rounds[key].matches);
     if (all.length === 0) return null;
-    const shapeBroken = ROUND_ORDER.some(key => {
+    const shapeBroken = order.some(key => {
       const expected = format.roundDefinitions.find(item => item.key === key)?.matches ?? 0;
       const actual = rounds[key].matches.length;
       return actual !== 0 && actual !== expected;
@@ -1557,12 +1755,14 @@ export function loadActiveTournament() {
     const tournament = {
       id: typeof raw.id === "string" ? raw.id : `tournament-${Date.now()}`,
       createdAt: sanitizeNumber(raw.createdAt, Date.now()),
+      mode,
+      ...(teams ? { teams } : {}),
       arenaSize: sanitizeArenaSize(raw.arenaSize),
       byes,
       rounds,
       participants,
       eliminated: Array.isArray(raw.eliminated) ? raw.eliminated.filter(name => typeof name === "string") : [],
-      currentRound: ROUND_ORDER.includes(raw.currentRound) ? raw.currentRound : "preliminary",
+      currentRound: order.includes(raw.currentRound) ? raw.currentRound : "preliminary",
       currentMatchId: typeof raw.currentMatchId === "string" ? raw.currentMatchId : null,
       status: raw.status === "complete" ? "complete" : "active",
       champion: typeof raw.champion === "string" ? raw.champion : null,
@@ -1571,7 +1771,7 @@ export function loadActiveTournament() {
       matchResults: Array.isArray(raw.matchResults) ? raw.matchResults : [],
       placementTiebreaks: Array.isArray(raw.placementTiebreaks)
         ? raw.placementTiebreaks.map((match, index) => {
-          const restored = sanitizeMatch(match, "placement", index);
+          const restored = sanitizeMatch(match, "placement", index, isEntrant);
           if (!restored) return null;
           return {
             ...restored,
@@ -1645,7 +1845,7 @@ export function validateTournament(tournament, { requireComplete = false } = {})
     if (match.status === "resolved" && (!match.winner || !match.loser)) problems.push(`Match "${match.id}" is resolved without a winner and loser.`);
   });
 
-  for (const roundKey of ROUND_ORDER) {
+  for (const roundKey of roundOrderFor(tournament)) {
     const definition = definitions.find(item => item.key === roundKey);
     const round = tournament.rounds[roundKey];
     if (!round) {
@@ -1659,6 +1859,14 @@ export function validateTournament(tournament, { requireComplete = false } = {})
 
   if (tournament.byes.length !== format.byeCount) {
     problems.push(`The bracket has ${tournament.byes.length} byes, expected ${format.byeCount}.`);
+  }
+
+  if (tournament.mode === "2v2") {
+    const teams = tournament.teams ?? {};
+    const classes = (tournament.participants ?? []).flatMap(name => teams[name] ?? []);
+    if (classes.length !== format.size * 2 || new Set(classes).size !== classes.length) {
+      problems.push("Every 2v2 team needs two different classes, and no class may be on two teams.");
+    }
   }
 
   // Every class must appear exactly once in the bracket's first slots: either in

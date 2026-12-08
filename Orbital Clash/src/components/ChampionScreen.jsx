@@ -1,14 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { audioManager } from "../engine/audio/AudioManager";
 import { FIGHTER_CLASSES } from "../engine/fighterDefinitions";
-import { allMatches, matchDetails, roundLabelFor, tournamentRankings, tournamentTotalMatches } from "../engine/tournament";
+import { allMatches, colorForEntrant, matchDetails, membersFor, roundLabelFor, tournamentRankings, tournamentTotalMatches } from "../engine/tournament";
 import TournamentBracket from "./TournamentBracket";
 import MatchDetails from "./MatchDetails";
 import FighterCanvas from "./MenuComponents/ClassCard";
-
-function classColor(name) {
-  return FIGHTER_CLASSES[name]?.color || "#8fa6bd";
-}
 
 function formatRankingNumber(value) {
   return Number(value.toFixed(3)).toLocaleString(undefined, { maximumFractionDigits: 3 });
@@ -88,23 +84,29 @@ export default function ChampionScreen({ tournament, stats, onNewTournament, onM
   );
 
   if (!tournament || !champion) return null;
+  // A 2v2 champion is a team: show each member's card. A 1v1 champion is its own only member.
+  const championMembers = membersFor(tournament.teams, champion);
 
   return (
     <main className="champion-screen">
       <div className={`champion-hero ${revealed ? "champion-hero-in" : ""}`}>
         <div className="champion-rays" aria-hidden="true" />
         <div className="champion-crown" aria-hidden="true">🏆</div>
-        <div className="champion-card-slot">
-          <FighterCanvas fighter={FIGHTER_CLASSES[champion]} />
+        <div className="champion-card-row">
+          {championMembers.map(member => (
+            <div key={member} className="champion-card-slot">
+              <FighterCanvas fighter={FIGHTER_CLASSES[member]} />
+            </div>
+          ))}
         </div>
         <p className="champion-eyebrow">TOURNAMENT CHAMPION</p>
-        <h1 className="champion-name" style={{ color: classColor(champion) }}>{champion}</h1>
+        <h1 className="champion-name" style={{ color: colorForEntrant(tournament, champion) }}>{champion}</h1>
         {runnerUp ? (
           <p className="champion-runner-up">
-            Defeated <b style={{ color: classColor(runnerUp) }}>{runnerUp}</b> in the Grand Final
+            Defeated <b style={{ color: colorForEntrant(tournament, runnerUp) }}>{runnerUp}</b> in the Grand Final
           </p>
         ) : null}
-        {thirdPlace ? <p className="champion-runner-up">Third place: <b style={{ color: classColor(thirdPlace) }}>{thirdPlace}</b></p> : null}
+        {thirdPlace ? <p className="champion-runner-up">Third place: <b style={{ color: colorForEntrant(tournament, thirdPlace) }}>{thirdPlace}</b></p> : null}
         <div className="champion-final-stats">
           <div><span>FINAL DURATION</span><b>{finalMatch && Number.isFinite(finalMatch.durationSeconds) ? `${Math.round(finalMatch.durationSeconds)}s` : "—"}</b></div>
           <div><span>MATCHES PLAYED</span><b>{path.filter(p => p.kind === "match").length}</b></div>
@@ -131,7 +133,7 @@ export default function ChampionScreen({ tournament, stats, onNewTournament, onM
               {ranking.standings.map(row => (
                 <tr key={row.name}>
                   <td>{row.placement}</td>
-                  <th scope="row" style={{ color: classColor(row.name) }}>{row.name}{row.approximate ? " *" : ""}</th>
+                  <th scope="row" style={{ color: colorForEntrant(tournament, row.name) }}>{row.name}{row.approximate ? " *" : ""}</th>
                   <td>{formatRankingNumber(row.damageDealt)}</td>
                   <td>{formatRankingNumber(row.survivalTime)}s</td>
                   <td>{formatRankingNumber(row.damageTaken)}</td>
@@ -161,7 +163,7 @@ export default function ChampionScreen({ tournament, stats, onNewTournament, onM
           <ul className="champion-h2h-list">
             {h2h.map(line => (
               <li key={line.opponent}>
-                <span style={{ color: classColor(line.opponent) }}>{line.opponent}</span>
+                <span style={{ color: colorForEntrant(tournament, line.opponent) }}>{line.opponent}</span>
                 <b>{line.champWins}–{line.oppWins}</b>
               </li>
             ))}
@@ -188,9 +190,9 @@ export default function ChampionScreen({ tournament, stats, onNewTournament, onM
               <span className="champion-match-round">{roundLabelFor(tournament, match.round)}</span>
               <span className="champion-match-id">{match.id}</span>
               <span className="champion-match-fight">
-                <b style={{ color: classColor(match.winner) }}>{match.winner}</b>
+                <b style={{ color: colorForEntrant(tournament, match.winner) }}>{match.winner}</b>
                 <em>def.</em>
-                <span style={{ color: classColor(match.loser) }}>{match.loser}</span>
+                <span style={{ color: colorForEntrant(tournament, match.loser) }}>{match.loser}</span>
               </span>
               <span className="champion-match-time">{Number.isFinite(match.durationSeconds) ? `${Math.round(match.durationSeconds)}s` : "—"}</span>
             </div>
@@ -207,7 +209,7 @@ export default function ChampionScreen({ tournament, stats, onNewTournament, onM
         </button>
       </div>
 
-      {inspected && <MatchDetails details={inspected} onClose={() => setInspectedMatchId(null)} />}
+      {inspected && <MatchDetails details={inspected} tournament={tournament} onClose={() => setInspectedMatchId(null)} />}
     </main>
   );
 }

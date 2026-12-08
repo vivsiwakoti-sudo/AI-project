@@ -5,7 +5,9 @@ import {
   MATCH_CLOCK_SECONDS,
   ROUND_COLORS,
   applyMatchResult,
+  colorForEntrant,
   createTournamentBout,
+  membersFor,
   nextPendingMatch,
   sanitizeArenaSize,
   saveActiveTournament,
@@ -58,6 +60,11 @@ function fighterFor(name) {
     radius: definition.bodySize / 2,
     totalDamageDealt: 0
   };
+}
+
+// An entrant's colour. A 2v2 team takes its first member's colour (see colorForEntrant).
+function entrantColor(tournament, name) {
+  return colorForEntrant(tournament, name) || "#8fa6bd";
 }
 
 function formatClock(seconds) {
@@ -200,14 +207,18 @@ function TournamentScreenView({
   // The fighter panels: the live bout's own instances while it runs, otherwise
   // the two classes about to walk into the arena (name + colour is all the HUD
   // needs before they exist).
+  // A 2v2 entrant is a team, so its panels are its member classes. Seats follow the
+  // bout's layout: side s, member k sits at seat k * 2 + s (even seats left, odd right).
   const stageFighters = useMemo(() => {
     if (hudFighters.length) return hudFighters;
     if (!stageMatch) return [];
-    return [
-      { fighter: fighterFor(stageMatch.first), index: 0 },
-      { fighter: fighterFor(stageMatch.second), index: 1 }
-    ];
-  }, [hudFighters, stageMatch]);
+    return [stageMatch.first, stageMatch.second].flatMap((name, side) =>
+      membersFor(tournament.teams, name).map((className, member) => ({
+        fighter: fighterFor(className),
+        index: member * 2 + side
+      }))
+    );
+  }, [hudFighters, stageMatch, tournament.teams]);
 
   // Persist every bracket change so closing the game mid-tournament resumes it.
   // Skipped after leaving: the screen stays mounted during its exit animation,
@@ -268,7 +279,8 @@ function TournamentScreenView({
     // rings - the same way the arena creates them on mount.
     const bout = createTournamentBout(match.first, match.second, {
       arenaSize: arenaSizeRef.current,
-      graphicsQuality: getSettings().graphicsQuality
+      graphicsQuality: getSettings().graphicsQuality,
+      teams: bracketRef.current.teams
     });
     if (!bout) {
       setErrorMessage(`"${match.first}" vs "${match.second}" could not be set up.`);
@@ -277,7 +289,7 @@ function TournamentScreenView({
     }
     if (token !== runTokenRef.current) { bout.destroy(); return null; }
 
-    setHudFighters(bout.fighters.map((fighter, index) => ({ fighter, index })));
+    setHudFighters(bout.fighters.map(fighter => ({ fighter, index: fighter.teamIndex })));
     setMatchClock(bout.remainingSeconds);
 
     assemblyRef.current = {
@@ -367,7 +379,7 @@ function TournamentScreenView({
         uiAccumulator = 0;
         // The fighters are live objects the engine mutates in place, so a fresh
         // shallow copy is enough to refresh HP, cooldowns and status effects.
-        setHudFighters(bout.fighters.map((fighter, index) => ({ fighter, index })));
+        setHudFighters(bout.fighters.map(fighter => ({ fighter, index: fighter.teamIndex })));
         setSuddenDeath(bout.suddenDeath);
         const clock = Math.ceil(bout.remainingSeconds);
         if (clock !== lastClock) { lastClock = clock; setMatchClock(bout.remainingSeconds); }
@@ -749,18 +761,18 @@ function TournamentScreenView({
                 </button>
 
                 <div className="tournament-vs-strip">
-                  <span style={{ color: fighterFor(stageMatch?.first).color }}>{stageMatch?.first ?? "—"}</span>
+                  <span style={{ color: entrantColor(tournament, stageMatch?.first) }}>{stageMatch?.first ?? "—"}</span>
                   <b>{clockLabel}{suddenDeath ? " · SUDDEN DEATH" : ""}</b>
-                  <span style={{ color: fighterFor(stageMatch?.second).color }}>{stageMatch?.second ?? "—"}</span>
+                  <span style={{ color: entrantColor(tournament, stageMatch?.second) }}>{stageMatch?.second ?? "—"}</span>
                 </div>
 
                 {phase === "bracket" && begun && (
                   <div className="tournament-announce tournament-announce-compact">
                     <div className="tournament-announce-eyebrow">{roundLabel}</div>
                     <h2 className="tournament-announce-title">
-                      <span style={{ color: fighterFor(stageMatch?.first).color }}>{stageMatch?.first}</span>
+                      <span style={{ color: entrantColor(tournament, stageMatch?.first) }}>{stageMatch?.first}</span>
                       <em>VS</em>
-                      <span style={{ color: fighterFor(stageMatch?.second).color }}>{stageMatch?.second}</span>
+                      <span style={{ color: entrantColor(tournament, stageMatch?.second) }}>{stageMatch?.second}</span>
                     </h2>
                     <p className="tournament-announce-sub">{pending ? "HERE WE GO" : "TOURNAMENT COMPLETE"}</p>
                     {pending && <span className="tournament-announce-trace" aria-hidden="true" />}
@@ -770,9 +782,9 @@ function TournamentScreenView({
                   <div className="tournament-announce">
                     <div className="tournament-announce-eyebrow">{roundLabel}</div>
                     <h2 className="tournament-announce-title">
-                      <span style={{ color: fighterFor(stageMatch?.first).color }}>{stageMatch?.first}</span>
+                      <span style={{ color: entrantColor(tournament, stageMatch?.first) }}>{stageMatch?.first}</span>
                       <em>VS</em>
-                      <span style={{ color: fighterFor(stageMatch?.second).color }}>{stageMatch?.second}</span>
+                      <span style={{ color: entrantColor(tournament, stageMatch?.second) }}>{stageMatch?.second}</span>
                     </h2>
                     <p className="tournament-announce-sub">FIGHT</p>
                     <span className="tournament-announce-trace" aria-hidden="true" />
@@ -796,7 +808,7 @@ function TournamentScreenView({
                     <div className="tournament-result-body">
                       <div className="tournament-result-eyebrow">{roundLabel} · {stageMatch?.id?.toUpperCase()}</div>
                       <h2 className="tournament-result-title">
-                        WINNER <span style={{ color: fighterFor(matchResult.winner.name).color }}>{matchResult.winner.name}</span>
+                        WINNER <span style={{ color: entrantColor(tournament, matchResult.winner.name) }}>{matchResult.winner.name}</span>
                       </h2>
                       <div className="tournament-result-grid">
                         <div><span>DURATION</span><b>{formatClock(matchResult.durationSeconds)}</b></div>
