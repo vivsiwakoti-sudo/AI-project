@@ -2080,6 +2080,10 @@
 
 .results-screen h1 { margin: 12px 0 30px; }
 
+/* The bubble and the winner marker share one centred column. The bubble canvas has transparent padding below its tail, so the negative margin lets the tail sit close to the marker. */
+.victory-bubble, .winner-mark { display: block; margin: 0 auto; }
+.victory-bubble { margin-bottom: -40px; }
+
 .results-rule { height: 1px; background: linear-gradient(90deg, transparent, var(--border-strong), transparent); }
 
 .results-summary { display: flex; justify-content: center; flex-wrap: wrap; gap: 40px; margin-top: 28px; }

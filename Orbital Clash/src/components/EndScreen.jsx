@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { audioManager } from "../engine/audio/AudioManager";
 import { recordBattle } from "../engine/battleHistory";
 import { onWinningSide } from "../engine/teamModes";
+import { pickVictoryQuote } from "../engine/victoryQuotes";
 import { nextStreak } from "../engine/winstreak";
+import VictoryBubble from "./VictoryBubble";
 
 const RECORDS_KEY = "arena-battles-records";
 
@@ -60,7 +62,7 @@ function WinnerMark({ color }) {
     return () => cancelAnimationFrame(raf);
   }, [color]);
 
-  return <canvas ref={canvasRef} width={160} height={110} aria-hidden="true" />;
+  return <canvas ref={canvasRef} className="winner-mark" width={160} height={110} aria-hidden="true" />;
 }
 
 export default function EndScreen({ results: rawResults, aborted = false, onReturn }) {
@@ -90,6 +92,8 @@ export default function EndScreen({ results: rawResults, aborted = false, onRetu
 
   const isDraw = !aborted && ordered.some(f => f.drawn);
   const winner = aborted || isDraw ? null : ordered[0] ?? null;
+  // Picked once per winner so the quote does not change when the screen re-renders.
+  const victoryQuote = useMemo(() => pickVictoryQuote(winner?.name), [winner?.name]);
   const isTeamBattle = winner?.team != null;
   // Everyone on the winning side won; everyone else lost. Records are applied per
   // fighter, so a 3v3 win gives three wins and three losses are split the same way.
@@ -193,6 +197,7 @@ export default function EndScreen({ results: rawResults, aborted = false, onRetu
         </>
       ) : (
         <>
+          <VictoryBubble text={victoryQuote} name={winner.name} color={winner.color} />
           <WinnerMark color={winner.color} />
           <div className="roster-eyebrow">{isTeamBattle ? "WINNING TEAM" : "WINNER"}</div>
           <h1>{isTeamBattle ? `TEAM ${winner.team + 1}` : winner.name}</h1>
