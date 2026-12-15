@@ -8,6 +8,7 @@ import { bestExactPlacement, clearTournamentStats, hasResumableTournament, loadT
 import { TEAM_MODES, TEAM_MODE_IDS, planTeams } from "../engine/teamModes";
 import TeamModal from "./TeamModal";
 import TournamentHistoryPanel from "./TournamentHistoryPanel";
+import PlayerListPanel from "./PlayerListPanel";
 import { favoriteLastReplay, listFavoriteReplays, loadLastReplayMeta, removeFavoriteReplay, MAX_FAVORITE_REPLAYS } from "../engine/replayStore";
 import ReplayPlayer from "./ReplayPlayer";
 import NeonBackdrop from "./NeonBackdrop";
@@ -130,6 +131,7 @@ export default function Menu({ onStart, onStartTournament, intro = false, shortc
   const [tournamentStats, setTournamentStats] = useState(loadTournamentStats);
   const [tournamentHistory, setTournamentHistory] = useState(loadTournamentHistory);
   const [showTournamentHistory, setShowTournamentHistory] = useState(false);
+  const [showPlayers, setShowPlayers] = useState(false);
   // The reigning champion is the winner of the last completed tournament.
   const champion = tournamentStats.lastChampion;
 
@@ -464,6 +466,13 @@ export default function Menu({ onStart, onStartTournament, intro = false, shortc
             TOURNAMENT HISTORY{tournamentHistory.length > 0 ? ` (${tournamentHistory.length})` : ""}
           </button>
           <button
+            className="players-button"
+            onClick={() => { audioManager.playUiClick(); setShowPlayers(true); }}
+            title="See every saved player and how many times they have played"
+          >
+            PLAYERS
+          </button>
+          <button
             className="prediction-button"
             onClick={handleOpenPredictions}
             title="View your winner predictions and how often they were right"
@@ -580,6 +589,8 @@ export default function Menu({ onStart, onStartTournament, intro = false, shortc
       {showTournamentHistory && (
         <TournamentHistoryPanel entries={tournamentHistory} onClose={() => setShowTournamentHistory(false)} />
       )}
+
+      {showPlayers && <PlayerListPanel onClose={() => setShowPlayers(false)} />}
 
       {showHistory && (
         <div className="fighter-info-overlay" role="dialog" aria-label="Battle history">

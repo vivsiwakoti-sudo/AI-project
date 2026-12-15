@@ -44,3 +44,25 @@ export async function savePlayerName(rawName) {
   if (hasStorage()) window.localStorage.setItem(PLAYER_KEY, JSON.stringify(player));
   return player;
 }
+
+// Counts one visit per player each time the page loads. The guard stops a rename
+// or React's double-mounted effect in development from counting the same load twice.
+const countedThisLoad = new Set();
+
+export async function recordVisit(playerId) {
+  if (!supabase || !playerId || countedThisLoad.has(playerId)) return;
+  countedThisLoad.add(playerId);
+  const { error } = await supabase.rpc("record_visit", { player_id: playerId });
+  if (error) console.warn("Could not record visit:", error.message);
+}
+
+// Every saved player, most recently active first. Throws when Supabase rejects the read.
+export async function loadPlayers() {
+  if (!supabase) throw new Error("Supabase is not configured");
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select("id, name, plays, last_active_at")
+    .order("last_active_at", { ascending: false });
+  if (error) throw error;
+  return data;
+}

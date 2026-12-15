@@ -981,6 +981,7 @@
 .roster-filters .battle-history-button { --btn-accent: var(--teal); }
 .roster-filters .prediction-button { --btn-accent: var(--warning); }
 .roster-filters .tournament-history-button { --btn-accent: var(--gold); }
+.roster-filters .players-button { --btn-accent: var(--cyan); }
 .roster-filters .tutorial-menu-button { --btn-accent: color-mix(in srgb, var(--lavender) 60%, white); }
 .roster-filters .replay-menu-button { --btn-accent: var(--sky); }
 .roster-filters .replay-menu-button:disabled {

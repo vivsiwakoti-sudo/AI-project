@@ -10,7 +10,7 @@ import ScreenTransition from "./components/ScreenTransition";
 import PredictionModal from "./components/PredictionModal";
 import TournamentSetupModal from "./components/TournamentSetupModal";
 import NameEntryModal from "./components/NameEntryModal";
-import { getStoredPlayer } from "./engine/playerProfile";
+import { getStoredPlayer, recordVisit } from "./engine/playerProfile";
 
 import EnemyFormsModal from "./components/EnemyFormsModal";
 import { hasTestableFighter } from "./engine/testForms";
@@ -55,6 +55,8 @@ function App() {
   // The name prompt replaces the title screen until a name is saved, so the
   // title's Enter-to-start listener can't fire while the player types.
   const [player, setPlayer] = useState(() => getStoredPlayer());
+  // Each page load counts as one play for the saved player.
+  useEffect(() => { if (player) recordVisit(player.id); }, [player]);
   const [rosterIntro, setRosterIntro] = useState(false);
   // A prediction is asked for before a battle starts or a new bracket is built.
   // `onConfirm` receives the guesses and carries on with the start it was waiting on.
