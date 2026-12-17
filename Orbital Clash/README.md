@@ -26,6 +26,26 @@ create policy "anon can add players" on players for insert to anon with check (t
 create policy "anon can rename players" on players for update to anon using (true) with check (true);
 ```
 
+Visit counting and the PLAYERS list need these extra columns and function (run once in the SQL editor, safe to re-run):
+
+```sql
+alter table players add column if not exists plays integer not null default 0;
+alter table players add column if not exists last_active_at timestamptz not null default now();
+
+create or replace function record_visit(player_id uuid)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update players
+  set plays = plays + 1, last_active_at = now()
+  where id = player_id;
+$$;
+
+grant execute on function record_visit(uuid) to anon;
+```
+
 Put the project URL and publishable key in `Orbital Clash/.env.local` (git-ignored):
 
 ```
